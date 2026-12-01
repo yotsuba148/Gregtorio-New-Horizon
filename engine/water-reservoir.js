@@ -11,7 +11,7 @@
   slots:{in:0,out:0,fluid:CAPACITY},
   fluidInputTanks:[], fluidOutputTanks:[CAPACITY],
   autoItems:false, autoFluids:true, defaultAutoFluids:true, autoFluidPeriodTicks:5,
-  supportsCovers:true, windowWidth:330
+  supportsCovers:true, windowWidth:330, uiPanels:['enderio_reservoir']
  };
  GD.extraMachineDefinitions.push(def);
  GD.machines.cats.push({id:def.cat,cn:def.cn,slots:def.slots,tiers:[{t:0,k:def.key,name:def.cn,tag:def.tag}]});
@@ -36,7 +36,7 @@
    t.mb+=made;
    m.waterProduced=(m.waterProduced||0)+made;
   }
-  m.status={code:'PRODUCING_WATER',text:'每秒 '+PER_SECOND+' mB，存量 '+Math.floor(t.mb)+' / '+CAPACITY};
+  m.status={code:'PRODUCING_WATER',text:'产水'};
   return true;
  }
  ENGINE.registerBehavior('enderio_reservoir',{
@@ -47,13 +47,9 @@
   acceptsFluid:function(){return false;}
  });
  if(root.RESOURCE_UI&&RESOURCE_UI.registerPanel){
-  RESOURCE_UI.registerPanel('enderio_reservoir',function(host,m){
-   var p=document.createElement('p');host.appendChild(p);
-   host._refresh=function(){
-    var t=(m.tanksOut||[])[0];
-    p.textContent='不需要燃料或原料；每秒产 '+PER_SECOND+' mB 水，罐容 '+CAPACITY+' mB，当前 '+Math.floor(t?t.mb:0)+' mB。四面都能接管，自动输出在下方开关。';
-   };
-   host._refresh();
+  RESOURCE_UI.registerPanel('enderio_reservoir',function(host){
+   var rate=document.createElement('p');rate.dataset.tip='四面可接流体管';
+   rate.textContent='产水 '+PER_SECOND+' mB/秒';host.appendChild(rate);
   });
  }
  root.ENDERIO_RESERVOIR={key:def.key,capacity:CAPACITY,perSecond:PER_SECOND};

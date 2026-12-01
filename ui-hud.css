@@ -1,6 +1,7 @@
 /* Page-independent navigation, equipment and backpack. */
 #nav {
   container: hud-rail / size;
+  --rail-slot: 26px;
   width: clamp(72px, 7.5vw, 104px);
   padding: 8px 6px;
   gap: 0;
@@ -23,56 +24,56 @@
 #nav .navbtn > .ui-glyph { width: 20px; height: 20px; }
 
 #tool-dock {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  align-items: center;
-  gap: 5px;
+  display: grid;
+  justify-items: center;
+  flex: none;
   margin-top: 10px;
   padding-top: 8px;
   border-top: 1px solid var(--line);
-  min-height: 38px;
-  max-height: 250px;
 }
-
-.tool-dock-slots {
-  width: 100%;
-  min-height: 0;
-  flex: 1;
-  container-type: size;
-}
-
-#toolbar {
-  display: grid;
-  grid-template-columns: repeat(2, 26px);
-  grid-auto-rows: 26px;
-  justify-content: center;
-  gap: 4px;
-  max-height: max(0px, calc(round(down, calc(100cqh + 4px), 30px) - 4px));
-  overflow: clip;
-}
-
-#toolbar > .cell {
-  width: 26px;
-  height: 26px;
-  padding: 0;
-  border-color: var(--btn-bd);
-  background: var(--btn-bg);
-}
-
-#toolbar > .cell.empty > * { opacity: .42; }
-#toolbar > .cell:hover { border-color: var(--btn-on-bd); background: var(--btn-on-bg); }
 
 #nav .tool-management-button {
   display: grid;
   place-items: center;
-  width: 56px;
-  min-height: 28px;
+  width: var(--rail-slot);
+  height: var(--rail-slot);
+  min-height: 0;
+  margin: 0;
   padding: 0;
   flex: none;
 }
 
 #nav .tool-management-button .ui-glyph { margin: 0; }
+
+.task-currency-dock {
+  align-self: center;
+  flex: none;
+  margin-block-start: auto;
+}
+
+#task-currency-toggle {
+  width: var(--rail-slot);
+  height: var(--rail-slot);
+  padding: 0;
+  border-color: var(--btn-bd);
+  background: var(--btn-bg);
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  place-items: center;
+}
+
+#task-currency-toggle:hover, #task-currency-toggle[aria-current="page"] {
+  border-color: var(--btn-on-bd);
+  background: var(--btn-on-bg);
+}
+
+.task-currency-icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  image-rendering: pixelated;
+}
 
 #quests { transition-property: opacity; }
 
@@ -113,6 +114,6 @@
 }
 
 @container hud-rail (max-height: 365px) {
-  #nav .navbtn { min-height: 27px; padding-block: 1px; font-size: 13px; }
+  #nav .navbtn { min-height: 27px; padding-block: 1px; font-size: var(--ui-font-body); }
   #nav .navbtn > .ui-glyph { width: 17px; height: 17px; }
 }

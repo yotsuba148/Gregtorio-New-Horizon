@@ -8,5 +8,7 @@
  };
  GD.faceIcons[refinery]=GD.gridFaceIcons[refinery]=idle;
  GD.faceIcons[reservoir]=GD.gridFaceIcons[reservoir]=base+'remoteio-reservoir.png';
+ var drawer='StorageDrawers:fullDrawers1@0';
+ GD.faceIcons[drawer]=GD.gridFaceIcons[drawer]='modicons/face/StorageDrawers_fullDrawers1_0.png';
  STRUCTURES.profile({k:refinery}).controllerIcon=idle;
 })();

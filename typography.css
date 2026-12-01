@@ -1,0 +1,14 @@
+:root {
+  --ui-font-page: 24px;
+  --ui-font-heading: 18px;
+  --ui-font-body: 14px;
+  --ui-font-support: 12px;
+  --ui-font-overlay: 10px;
+}
+
+:where(h1) { font-size: var(--ui-font-page); }
+:where(h2, h3) { font-size: var(--ui-font-heading); }
+:where(h4, h5, h6) { font-size: var(--ui-font-body); }
+:where(button, input, select, textarea, small) { font-size: var(--ui-font-support); }
+:where(sub, sup) { font-size: var(--ui-font-overlay); }
+:where(button, input, select, textarea) { font-family: inherit; }

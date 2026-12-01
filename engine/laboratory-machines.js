@@ -59,7 +59,7 @@
    var k=key(meta),tier=start+i,volt=DEFS.voltOf(tier),tank=8000*Math.pow(2,tier),cn=GD.items[k];
    GD.extraMachineDefinitions.push(Object.assign({
     key:k,cat:id,cn:cn,tag:DEFS.tagOf(tier),recipeMap:map,tier:tier,volt:volt,
-    slots:{in:slots.in,out:slots.out,fluid:tank},fluidInputTanks:[tank],fluidOutputTanks:[],
+    slots:{in:slots.in,out:slots.out,fluid:tank},fluidInputTanks:[tank],fluidOutputTanks:slots.fluidOutput?[tank]:[],
     behavior:'batch_processor',energyCapacity:volt*64,startEnergy:volt,controlCircuit:false,autoItems:true
    },rules));
    category.tiers.push({t:tier,k:k,name:cn,tag:DEFS.tagOf(tier)});
@@ -67,7 +67,7 @@
   GD.machines.cats.push(category);C.alias(id,map);
  }
  family('biolab','bw.recipe.biolab',[12699,12700,12701,12702],3,{in:6,out:2,fluid:1},{});
- family('replicator',replicatorMap,[481,482,483,484,485,11000],1,{in:0,out:1,fluid:1},orb);
+ family('replicator',replicatorMap,[481,482,483,484,485,11000],1,{in:0,out:1,fluid:1,fluidOutput:true},orb);
  var intakePeriod=20, intakeByKey=new Map();
  function intakeFluid(m){return ENTITIES.dimension(m)==='nether'?'netherair':'air';}
  var intakeCategory={id:'airIntake',cn:GD.items[key(861)],slots:{in:0,out:0,fluid:128000},tiers:[]};

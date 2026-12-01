@@ -29,7 +29,6 @@
   function accepts(r,s){
    if(r.binding!=null){var at=locations.get(s);if(!at||at.box!==0||at.slot!==r.binding)return false;}
    if(s.entityUid)return false;var pos=locations.get(s);if(pos&&options.toolOnlyBoxes&&options.toolOnlyBoxes.includes(pos.box)&&(r.consumed||!r.tool||!root.CRAFT_TOOLS||!CRAFT_TOOLS.rule(s.k).containerTool))return false;
-   if(r.tool&&s.dur!=null&&s.dur<=0&&!(root.GD&&root.GD.toolRules&&root.GD.toolRules[self.content.baseKey(s.k)]||{}).unbreakable)return false;
    if(r.tool)return root.CRAFT_TOOLS?CRAFT_TOOLS.accepts(r.alternatives,s):r.alternatives.some(function(k){return self.content.matches(k,s.k,{ignoreNBT:true});});
    if(root.CRAFT_TOOLS&&self.content===root.CONTENT)return CRAFT_TOOLS.matchesIngredient(r.alternatives,s.k);
    return r.alternatives.some(function(k){return self.content.matches(k,s.k);});
@@ -39,14 +38,9 @@
   if(!plan)return{ok:false,code:'INPUT'};
   plan.allocations.forEach(function(a){var r=reqs[a.requirement];if(!r.consumed&&r.tool&&root.CRAFT_TOOLS&&!CRAFT_TOOLS.rule(stacks[a.slot].k).containerTool)a.consumed=true;});
   plan.consumed=plan.allocations.filter(function(a){return a.consumed;}).map(function(a){return Object.assign({},stacks[a.slot],{n:a.n});});
-  var next=storages.map(TX.clone),nextTools=TX.clone(tools||{}),used=[];
+  var next=storages.map(TX.clone),nextTools=TX.clone(tools||{});
   plan.allocations.forEach(function(a){var p=positions[a.slot],s=p.tool?nextTools[p.tool]:next[p.box][p.slot];
    if(a.consumed){s.n=(s.n==null?1:s.n)-a.n;if(!s.n){if(p.tool)delete nextTools[p.tool];else next[p.box][p.slot]=null;}}
-   else {if(used.indexOf(a.slot)<0)used.push(a.slot);}
-  });
-  used.forEach(function(i){var p=positions[i],s=p.tool?nextTools[p.tool]:next[p.box][p.slot];
-   if((root.GD&&root.GD.toolRules&&root.GD.toolRules[self.content.baseKey(s.k)]||{}).unbreakable){delete s.dur;delete s.dmax;}
-   else if(s.dur!=null){var wear=h.craftWear?h.craftWear(s.k):1;if(root.TOOL_WEAR)wear=TOOL_WEAR.amount(options.state,wear);if(wear>0){s.dur-=wear;if(s.dur<=0){if(p.tool)delete nextTools[p.tool];else next[p.box][p.slot]=null;}}}
   });
   var additions=[{k:recipe.out,n:recipe.n||1}];
   // Container items from consumed ingredients are returned to the same transaction.

@@ -84,10 +84,23 @@
     if(ref.name){var keys=Object.keys(names).filter(function(k){return names[k]===ref.name;});return keys.length===1?keys[0]:null;}
     return null;
   }
+  function canSetOutput(d){
+    if(!d||d.multiblock||d.requiresStructure||d.noFaceSettings||d.inputOnly||d.manualLogistics||d.pipeOnly||d.worldOnly)return false;
+    if(d.behavior==='ae_device'){
+      var spec=root.AE_DEVICES&&AE_DEVICES.spec({k:d.key});
+      return !!(spec&&(spec.target||spec.role==='interface'||spec.role==='power_bridge'));
+    }
+    return !!(d.transformer||d.generator||d.energyRelay||d.powerOutputFace||d.slots.out>0||d.fluidOutputTanks.length||d.behavior==='type_filter');
+  }
   function canClearOutput(d){
     return !!d&&!d.inputOnly&&!d.energyRelay&&!d.transformer&&!d.hideIOToggles&&
       !d.multiblock&&!d.requiresStructure&&!d.noFaceSettings&&!d.manualLogistics&&
       !d.pipeOnly&&d.supportsCovers!==false;
+  }
+  function supportsAutoFluidOutlet(d){
+    if(!d||d.canAutoFluidOutput===false)return false;
+    if(d.sharedFluidStorage)return !d.perimeterFluidOutput&&d.fluidInputTanks.length>0;
+    return d.fluidOutputTanks.length>0;
   }
   function outputFace(d,side){
     if (Number.isInteger(side)&&side>=0&&side<=3) return side;
@@ -98,7 +111,7 @@
   root.DEFS={
     VOLT:VOLT,ORDER:TAGS.slice(1),voltOf:voltOf,tagOf:tagOf,tierOfEut:function(e){return Math.max(1,recipeTier(e));},
     recipeTier:recipeTier,of:of,list:list,register:register,effective:effective,resolveItem:resolveItem,
-    canClearOutput:canClearOutput,outputFace:outputFace,
+    canSetOutput:canSetOutput,canClearOutput:canClearOutput,supportsAutoFluidOutlet:supportsAutoFluidOutlet,outputFace:outputFace,
     overclock:function(mt,rt){var n=Math.max(0,mt-Math.max(1,rt));return {n:n,durMul:Math.pow(2,-n),eutMul:Math.pow(4,n)};},
     rebuild:function(){definitions=Object.create(null);initialized=false;return build();}
   };

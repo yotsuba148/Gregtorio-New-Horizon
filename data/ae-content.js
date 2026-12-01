@@ -45,7 +45,7 @@
   for (var wm = 17; wm <= 34; wm++) wirelessMetas.push(wm);
   wirelessMetas.forEach(function(meta) {
     device('ae2stuff:Wireless@' + meta, 'wireless', {
-      idleAE: 1
+      idleAE: 0
     });
   });
   device('appliedenergistics2:tile.BlockEnergyAcceptor@0', 'acceptor', {

@@ -91,6 +91,49 @@
     return a;
   }
 
+  function plannedItemSlot(handler, valid) {
+    var arr = handler.arr, plan = handler.itemSlotPlan, index = plan.index,
+      saved = record(arr), old = saved.items.get(index);
+    if (old) {
+      old.valid = valid;
+      return old;
+    }
+    var adapter = ST.validate({
+      id: saved.id + ':' + index,
+      storage: {array: arr, index: index},
+      valid: valid,
+      read: function() {
+        return TX.clone(plan.read());
+      },
+      resources: function(s) {
+        return s.stack ? [R.item(s.stack)] : [];
+      },
+      room: function(s, r) {
+        return r.kind === 'item' ? plan.insert(s, R.native(r), Infinity).moved : 0;
+      },
+      apply: function(s, take, put) {
+        var next = {stack: s.stack, rules: s.rules};
+        if (take.length) {
+          var remaining = ST.remove(this.resources(s), take);
+          if (!remaining) return null;
+          next.stack = remaining.length ? R.native(remaining[0]) : null;
+        }
+        for (var r of put) {
+          if (r.kind !== 'item') return null;
+          var inserted = plan.insert(next, R.native(r), r.amount);
+          if (inserted.moved !== r.amount) return null;
+          next.stack = inserted.stack;
+        }
+        return next;
+      },
+      write: function(s) {
+        arr[index] = TX.clone(s.stack);
+      }
+    });
+    saved.items.set(index, adapter);
+    return adapter;
+  }
+
   function fluidArray(arr, caps, valid, accepts) {
     var saved = record(arr);
     if (!saved.fluid) {
@@ -195,13 +238,16 @@
     if (chest && chest.slots) addItems(chest.slots, chest.slots.length, function() {
       return board.chest[cell] && board.chest[cell].slots;
     });
-    var exporting = resolve('item', 'export');
-    if (exporting && exporting.box) addItems(exporting.arr, exporting.box.kind === 'stacks' ? exporting.box
-      .limit : exporting.arr.length,
-      function() {
-        var h = resolve('item', 'export');
-        return h && h.arr;
+    var plannedSlots = new Map();
+    ['export', 'import'].forEach(function(direction) {
+      var h = resolve('item', direction);
+      if (!h || !h.box || direction === 'import' && !h.itemSlotPlan) return;
+      if (h.itemSlotPlan) plannedSlots.set(h.arr, h);
+      addItems(h.arr, h.box.kind === 'stacks' ? h.box.limit : h.arr.length, function() {
+        var current = resolve('item', direction);
+        return current && current.arr;
       });
+    });
 
     function addFluid(h) {
       TRANSPORT_PORTS.fluidParts(h).forEach(function(p) {
@@ -223,11 +269,23 @@
     });
     var bindings = [];
     items.forEach(function(entry) {
-      var arr = entry.array;
+      var arr = entry.array, planned = plannedSlots.get(arr);
       for (var i = 0; i < entry.limit; i++)(function(slot) {
         function hFor(direction, r) {
           var h = resolve('item', direction, r && R.native(r));
           return h && h.arr === arr && h.box && allowedIndices(h).includes(slot) ? h : null;
+        }
+        if (planned && planned.itemSlotPlan.index === slot) {
+          bindings.push({
+            adapter: plannedItemSlot(planned, entry.current),
+            accepts: function(r, op) {
+              if (r.kind !== 'item') return false;
+              if (op === 'read') return !!hFor('export', r);
+              // Check the face here. The plan checks the staged contents and rules.
+              return hFor('import')?.itemSlotPlan?.index === slot;
+            }
+          });
+          return;
         }
         var adapter = itemSlot(arr, slot, entry.current, function(changed, before, after) {
           var r = after ? R.item(after) : before ? R.item(before) : null,

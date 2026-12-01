@@ -7,10 +7,28 @@
   ArchitectureCraft:'建筑造型',littletiles:'微型建筑装饰',malisisdoors:'装饰门',modernmarkings:'建筑标记',catwalks:'建筑走道',FloodLights:'建筑照明'
  };
  var retainedMods=['appliedenergistics2','ae2fc','ae2stuff','ae2wct','neenergistics','ae2thing','thaumicenergistics','betterp2p','programmablehatches'];
+ var retiredItems=new Set(['DraconicEvolution:energyInfuser@0']);
+ var retiredCatalog=GD.contentData.catalogRetirement||{items:[],recipes:[]};
+ var catalogRetirement={items:new Set(retiredCatalog.items),recipes:new Set(retiredCatalog.recipes)};
+ var fertilizer=root.FERTILIZER_CONTENT;
+ var retiredFarmTools=new Set(['berriespp:itemSpade@0','cropsnh:reinforcedSpade@0']);
+ var retiredWorkbench=new Set([
+  'craft:9943', // The dynamic map expansion was exported with no valid output.
+  'craft:54693','craft:13395' // CropsNH provides the workbench recipes for these layouts.
+ ]);
  var allowedCache=Object.create(null),reasons=Object.create(null);
  function reason(k){
   k=CONTENT.canonicalKey(k);if(Object.prototype.hasOwnProperty.call(reasons,k))return reasons[k];
   var item=CONTENT.item(k),id=item?item.id:String(k).split('@')[0],ns=id.split(':')[0],name=id.slice(ns.length+1),meta=item?item.meta:Number(String(k).split('@')[1]),why=omitted[ns]||null;
+  if(!why&&retiredItems.has(k))why='未采用的设备';
+  if(!why&&catalogRetirement.items.has(k))why='已移除的物品变种';
+  if(!why&&TASK_CURRENCY_DATA.legacyKeys.has(k))why='任务货币';
+  if(!why&&fertilizer.retiredItems.has(k))why='已移除的旧肥料';
+  if(!why&&retiredFarmTools.has(k))why='已移除的农用工具';
+  if(!why&&root.DRAWER_CONTENT&&!DRAWER_CONTENT.allowed(k))why='已移除的抽屉变种及附件';
+  if(!why&&TOOL_DURABILITY_RETIREMENT.items.has(k))why='已移除的工具耐久材料';
+  if(!why&&TOOL_CLEANUP.retired.has(k))why='已移除的工具或工具零件';
+  if(!why&&(PICK_PROGRESSION.retiredPicks.has(k)||PICK_PROGRESSION.oldParts.has(k)))why='已移除的镐子材质';
   if(!why&&GD.idleDecorations&&GD.idleDecorations.has(k))why='建筑装饰变体';
   if(!why&&root.EIO_CONTENT&&EIO_CONTENT.excluded.has(k))why='未采用的导管及升级';
   if(!why&&/^miscutils:itemCustomMetaCover\./.test(id))why='只作外观包覆的装饰盖板';
@@ -32,7 +50,6 @@
    if(ns==='ExtraTrees'&&/^(fence|slab|stairs|door|multifence)$/.test(name))why='更多树木建筑变体';
    if(ns==='Natura'&&(/^(plankSlab[12]|GrassSlab|Natura\.fence|redwoodDoorItem)$/.test(name)||/^(stair|trapdoor|fenceGate)\./.test(name)))why='自然建筑变体';
    if(ns==='BiomesOPlenty'&&(/^(woodenSingleSlab[12]|stoneSingleSlab)$/.test(name)||/Stairs$/.test(name)))why='超多生物群系建筑变体';
-   if(ns==='StorageDrawers'&&/^(fullCustom[124]|halfCustom[24]|trimCustom)$/.test(name))why='抽屉装饰皮肤';
    if(ns==='Botania'&&(/^(stone3Stairs|stone11Stairs|stone11Slab)$/.test(name)||name==='stone0Wall'&&meta===3||name==='stone'&&[7,11,15].indexOf(meta)>=0))why='已移除花岗岩支线的建筑变体';
    if(ns==='OpenBlocks'&&name==='canvas'||ns==='OpenComputers'&&name==='carpetedCapacitor')why='依赖已移除装饰材料的画布或皮肤';
    if(ns==='bartworks'&&(/^(BWRotorBlock|BW_(Leather|Wool|Paper|Combined)Rotor)$/.test(name)||name==='craftingParts'&&meta>=0&&meta<=2))why='风车研磨支线';
@@ -45,13 +62,26 @@
   if(allowed(k))return true;var item=CONTENT.item(k);
   return !!item&&item.meta===32767&&(CONTENT.byRawId[item.id]||[]).some(function(a){var actual=CONTENT.item(a);return actual&&actual.meta!==32767&&allowed(a);});
  }
+ function playableCraftIngredient(k){
+  var item=CONTENT.rawItems[k];
+  if(item?.meta!==32767)return ingredientAllowed(k);
+  return (CONTENT.byRawId[item.id]||[]).some(function(member){
+   return CONTENT.rawItems[member]?.meta!==32767&&allowed(member);
+  });
+ }
+ function fluidAllowed(f){return f!=='witchery:brew'&&!fertilizer.retiredFluids.has(CONTENT.canonicalFluid(f));}
  function recipeAllowed(r){
-  if(!r||r.identityConversion)return false;
+  if(!r||r.identityConversion||retiredWorkbench.has(r.id)||!TOOL_CLEANUP.recipeAllowed(r))return false;
+  if(root.RECIPE_INTEGRITY&&!RECIPE_INTEGRITY.allowed(r.id))return false;
+  if(fertilizer.duplicateRecipes.has(r.id))return false;
+  if(root.SPACEFLIGHT_CONTENT?.retiredRocketOutputs?.has(r.out))return false;
+  if(r.map==='tconstruct:toolstation'&&r.id.startsWith('tconstruct:pick:')&&
+    !PICK_PROGRESSION.tiers.some(tier=>tier.recipe===r.id))return false;
   if(Array.isArray(r.out)?!r.out.every(function(p){return allowed(p.k);}):typeof r.out==='string'&&!allowed(r.out))return false;
   // The generic recycler remains available for already-owned, retired items.
-  if([].concat(r.fin||[],r.fout||[]).some(function(p){return p.f==='witchery:brew';}))return false;
+  if([].concat(r.fin||[],r.fout||[]).some(function(p){return !fluidAllowed(p.f);}))return false;
   if(r.map==='gt.recipe.recycler')return true;
-  if(r.slots&&!r.slots.every(function(a){return a.some(ingredientAllowed);}))return false;
+  if(r.slots&&!r.slots.every(function(a){return a.some(playableCraftIngredient);}))return false;
   if(typeof r.in==='string'){if(!ingredientAllowed(r.in))return false;}
   else if(![].concat(r.in||[],r.req||[]).every(function(p){return !p.k||(p.alternatives||[p.k]).some(ingredientAllowed);}))return false;
   if(r.input&&!ingredientAllowed(r.input))return false;
@@ -59,7 +89,9 @@
  }
  var prior=GD.craft.length,priorCatalog=GD.catalog.length,priorFurnace=GD.furnace.length;
  GD.craft=GD.craft.filter(recipeAllowed);GD.catalog=GD.catalog.filter(allowed);GD.furnace=GD.furnace.filter(recipeAllowed);
- root.CONTENT_SCOPE={version:4,fluidAllowed:function(f){return f!=='witchery:brew';},omittedMods:omitted,retainedMods:retainedMods,allowed:allowed,ingredientAllowed:ingredientAllowed,reason:reason,recipeAllowed:recipeAllowed,
+ CONTENT.fluids=CONTENT.fluids.filter(function(f){return !fertilizer.retiredFluids.has(f.id);});
+ GD.containerRegistry=GD.containerRegistry.filter(function(p){return !fertilizer.retiredFluids.has(p.fluid);});
+ root.CONTENT_SCOPE={version:8,retiredFarmTools:retiredFarmTools,fluidAllowed:fluidAllowed,omittedMods:omitted,retainedMods:retainedMods,retiredItems:retiredItems,catalogRetirement:catalogRetirement,allowed:allowed,ingredientAllowed:ingredientAllowed,reason:reason,recipeAllowed:recipeAllowed,
   omittedCraftRecipes:prior-GD.craft.length,omittedCatalogItems:priorCatalog-GD.catalog.length,omittedFurnaceRecipes:priorFurnace-GD.furnace.length,
   retainedSource:true,omittedSystems:['独立于统一产线的物流控制器','纯建筑装饰玩法','花岗岩磨石风车研磨支线'],
   inclusionRule:'保留主线与有实际用途的加工、魔法、农业、物流和AE2及附属；混合模组逐项剥离装饰，必要材料保持原配方成本。'};

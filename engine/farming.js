@@ -6,7 +6,6 @@
   const growth = CROP_GROWTH;
   const soilKeys = new Set(Object.values(growth.soils).flat());
   const bottomKeys = new Set(Object.values(growth.crops).flatMap(crop=>crop.bottom?.flat()||[]));
-  const lensKey='cropsnh:plantLens@0', spadeKey='cropsnh:spade@0';
   const preparation = {
     water:{input:'minecraft:water_bucket@0',points:100,maximum:200},
     fertilizer:{input:'cropsnh:fertilizer@0',points:100,maximum:100}
@@ -87,6 +86,11 @@
   function canHarvest(p) {
     return !!p?.seed&&!p.weeds&&growth.progress(p)>=1&&growth.bottomFits(growth.crops[p.seed.species].bottom,p.bottom);
   }
+  function seedDropCount(resistance,roll,{remove,spade},ready) {
+    if (remove) return resistance>roll(31)?1:0;
+    if (!spade||!ready) return 0;
+    return Math.floor(resistance/10)+(roll(10)<resistance%10?1:0);
+  }
   function harvestTo(S,pos,receive,options={}) {
     const farm=options.farm||ensure(S),p=farm.plots[pos];
     if (!p?.seed) return {ok:false,code:'SEED'};
@@ -95,7 +99,8 @@
     if (!ready&&!options.remove) return {ok:false,code:'GROWTH'};
     const rng=randomFrom(farm);
     const items=ready?growth.harvest(p.seed,rng.roll,options.multiplier):[];
-    if ((options.remove||options.spade&&ready)&&p.seed.resistance>rng.roll(31)) items.push({k:CROP_SEEDS.encode(p.seed),n:1});
+    const seeds=seedDropCount(p.seed.resistance,rng.roll,options,ready);
+    if (seeds) items.push({k:CROP_SEEDS.encode(p.seed),n:seeds});
     const result=receive(items);
     if (result.ok) {
       rng.commit();
@@ -107,8 +112,12 @@
     }
     return result;
   }
+  function hasAccessory(S,slot) {
+    const {key}=PLAYER_TOOLS.accessories[slot];
+    return !!PLAYER_TOOLS.equipped(S,[slot])||COMMANDS.owned(S,k=>k===key).length>0;
+  }
   function harvest(S,pos,remove) {
-    const spade=COMMANDS.owned(S,k=>k===spadeKey).length>0;
+    const spade=!remove&&hasAccessory(S,'spade');
     return harvestTo(S,pos,items=>COMMANDS.exchange(S,[],items,{drops:true}),{remove,spade});
   }
   function treat(farm,p,field,value) {
@@ -116,18 +125,34 @@
     if (field==='weedEx'&&value>0) delete p.weeds;
     changed(farm);
   }
+  function careInput(field,key) {
+    return field==='water'?emptyWaterContainers.has(key):field==='fertilizer'&&key===preparation.fertilizer.input;
+  }
+  function careIssue(plot,field) {
+    const rule=preparation[field];
+    if (!rule) return 'PLOT';
+    if (!plot?.rack) return 'CARE_RACK';
+    if ((plot[field]||0)>=rule.maximum) return field==='water'?'WATER_FULL':'FERTILIZER_FULL';
+    return null;
+  }
   function tend(S,pos,field,options={}) {
     const farm=ensure(S),p=farm.plots[pos],rule=preparation[field];
-    if (!rule) return {ok:false,code:'PLOT'};
-    if (!p?.rack) return {ok:false,code:'CARE_RACK'};
+    const issue=careIssue(p,field);
+    if (issue) return {ok:false,code:issue};
     const current=p[field]||0;
-    if (current>=rule.maximum) return {ok:false,code:field==='water'?'WATER_FULL':'FERTILIZER_FULL'};
-    const input=options.input||rule.input,empty=field==='water'&&emptyWaterContainers.get(input);
-    if (field==='water'&&!empty) return {ok:false,code:'PLANT_ITEM'};
-    const result=COMMANDS.exchange(S,[{k:input,n:1}],empty?[{k:empty,n:1}]:[],
-      {source:options.source,requireOutputSpace:true});
+    let result={ok:true};
+    const usingCan=field==='water'&&options.useEquippedCan&&PLAYER_TOOLS.equipped(S,['wateringCan']);
+    if (!usingCan) {
+      const input=options.input||rule.input,empty=field==='water'&&emptyWaterContainers.get(input);
+      if (field==='water'&&!empty) return {ok:false,code:'PLANT_ITEM'};
+      result=COMMANDS.exchange(S,[{k:input,n:1}],empty?[{k:empty,n:1}]:[],
+        {source:options.source,requireOutputSpace:true});
+    }
     if (result.ok) treat(farm,p,field,Math.min(rule.maximum,current+rule.points));
     return result;
+  }
+  function water(S,pos) {
+    return tend(S,pos,'water',{useEquippedCan:true});
   }
   function useItem(S,pos,key,source) {
     const item=CONTENT.canonicalKey(key);
@@ -146,7 +171,7 @@
   function analyze(S,pos) {
     const p=plotAt(S,pos);
     if (!p?.seed||p.seed.scanned) return {ok:false,code:'SEED'};
-    if (!COMMANDS.owned(S,k=>k===lensKey).length) return {ok:false,code:'LENS'};
+    if (!hasAccessory(S,'plantLens')) return {ok:false,code:'LENS'};
     p.seed.scanned=true;
     changed(ensure(S));
     return {ok:true};
@@ -189,5 +214,5 @@
     const fast=GAME_TIME.oneTick(S);
     for(const farm of FARM_FIELDS.list(S)) tickField(S,farm,fast);
   }
-  root.FARMING={ensure,plotAt,revision,rack,limit,soilKeys,bottomKeys,place,plant,useItem,canHarvest,harvest,harvestTo,treat,tend,trim,analyze,tick};
+  root.FARMING={ensure,plotAt,revision,rack,limit,soilKeys,bottomKeys,place,plant,useItem,canHarvest,harvest,harvestTo,treat,tend,water,trim,analyze,tick,careInput,careIssue};
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -13,10 +13,17 @@
  function fluidPairs(f){return GD.containerRegistry.filter(function(p){return p.fluid===f&&p.amount===1000;});}
  function plan(S,id,mode){var d=definitions[id],spec=d&&d.modes[mode];if(!spec)return{ok:false,code:'DEFINITION'};var travel=ensure(S);if(can(S,id))return{ok:false,code:'ALREADY_OPEN'};if(spec.discovery&&!travel.discoveries[spec.discovery])return{ok:false,code:'DISCOVERY'};
   var boxes=ENTITIES.storage(S).map(TX.clone),flat=[],positions=[];boxes.forEach(function(a,b){a.forEach(function(s,i){if(s){flat.push(s);positions.push({box:b,index:i});}});});
-  var requirements=(spec.items||[]).map(function(p){return Object.assign({},p);});if(id==='nether'&&mode==='frame')requirements[0].n-=PORTAL_FRAME.count(S);(spec.fluids||[]).forEach(function(f){requirements.push({alternatives:fluidPairs(f.f).map(function(p){return p.filled;}),n:f.mb/1000,consumed:f.consumed!==false,fluid:f.f});});requirements=requirements.filter(function(p){return p.n>0;});if(spec.igniter)requirements.push({k:'minecraft:flint_and_steel@0',n:1,consumed:false,igniter:true});
-  var allocation=TX.planIngredients(flat,requirements,function(r,s){if(s.entityUid)return false;if(r.igniter)return C.item(s.k)&&C.item(s.k).id==='minecraft:flint_and_steel'&&(s.equipmentDamage||0)+C.item(s.k).meta<64;return(r.alternatives||[r.k]).some(function(k){return C.matches(k,s.k,{ignoreNBT:true});});});if(!allocation)return{ok:false,code:'INPUT'};
+  var requirements=(spec.items||[]).map(function(p){return Object.assign({},p);});if(id==='nether'&&mode==='frame')requirements[0].n-=PORTAL_FRAME.count(S);(spec.fluids||[]).forEach(function(f){requirements.push({alternatives:fluidPairs(f.f).map(function(p){return p.filled;}),n:f.mb/1000,consumed:f.consumed!==false,fluid:f.f});});requirements=requirements.filter(function(p){return p.n>0;});if(spec.igniter)requirements.push({k:PORTAL_FRAME.igniterKey,n:1,consumed:false,igniter:true});
+  var allocation=TX.planIngredients(flat,requirements,function(r,s){if(s.entityUid)return false;if(r.igniter)return PORTAL_FRAME.usable(s);return(r.alternatives||[r.k]).some(function(k){return C.matches(k,s.k,{ignoreNBT:true});});});if(!allocation)return{ok:false,code:'INPUT'};
   var consumed=[],returned=[],fromBag=0,fromWarehouse=0;
-  allocation.allocations.forEach(function(a){var pos=positions[a.slot],s=boxes[pos.box][pos.index],r=requirements[a.requirement];if(a.consumed){consumed.push({k:s.k,n:a.n,fromBag:pos.box?0:a.n,fromWarehouse:pos.box?a.n:0});if(pos.box)fromWarehouse+=a.n;else fromBag+=a.n;if(r.fluid){var pair=fluidPairs(r.fluid).find(function(p){return p.filled===C.canonicalKey(s.k);});if(!pair)throw Error('Selected portal container missing');returned.push({k:pair.empty,n:a.n});}s.n=(s.n==null?1:s.n)-a.n;if(!s.n)boxes[pos.box][pos.index]=null;}else if(r.igniter)boxes[pos.box][pos.index]=PORTAL_FRAME.wear(S,s);});
+  allocation.allocations.forEach(function(a){
+   if(!a.consumed)return;
+   var pos=positions[a.slot],s=boxes[pos.box][pos.index],r=requirements[a.requirement];
+   consumed.push({k:s.k,n:a.n,fromBag:pos.box?0:a.n,fromWarehouse:pos.box?a.n:0});
+   if(pos.box)fromWarehouse+=a.n;else fromBag+=a.n;
+   if(r.fluid){var pair=fluidPairs(r.fluid).find(function(p){return p.filled===C.canonicalKey(s.k);});if(!pair)throw Error('Selected portal container missing');returned.push({k:pair.empty,n:a.n});}
+   s.n=(s.n==null?1:s.n)-a.n;if(!s.n)boxes[pos.box][pos.index]=null;
+  });
   var produced=[];for(var p of returned){var pending=[{k:p.k,n:p.n}],toBag=0,toWarehouse=0;for(var b=0;b<boxes.length&&pending[0];b++){var result=CORE.transferSlot({from:CORE.slotBox(pending),index:0,to:CORE.slotBox(boxes[b]),n:p.n});if(b)toWarehouse+=result.moved;else toBag+=result.moved;}produced.push({k:p.k,n:p.n,toBag:toBag,toWarehouse:toWarehouse,discarded:p.n-toBag-toWarehouse});}
   return{ok:true,boxes:boxes,consumed:consumed,produced:produced,fromBag:fromBag,fromWarehouse:fromWarehouse};
  }

@@ -35,7 +35,7 @@
       id: 'ceres', name: '谷神星', tier: 3, dimension: 42, background: 'bg/ceres.webp',
       mission: mission('first_ceres',3),
       actions: [{ id: 'ceres_rock', name: '开采谷神星岩石', time: 3, toolTypes: ['pick'], out: [['GalaxySpace:ceresblocks@0', 1], ['GalaxySpace:ceresblocks@1', 1]] },
-        { id: 'find_poor_naquadah', name: '寻找贫瘠硅岩矿石', time: GD.looseOreSearchSeconds, timing: 'search', repeatable: false, out: [['gregtech:gt.metaitem.01@5324', 1]] },
+        ...POOR_ORE_SEARCHES.at('ceres'),
         C.dungeon('ceres_dungeon', '谷神星地牢', 'GalaxySpace:ceresblocks@2', 4)
       ]
     },
@@ -52,13 +52,13 @@
     {
       id: 'callisto', name: '木卫四', tier: 3, dimension: 45, background: 'bg/callisto.webp',
       mission: mission('first_callisto',3),
-      actions: [{ id: 'callisto_rock', name: '开采木卫四岩石', time: 3, toolTypes: ['pick'], out: [['GalaxySpace:callistoblocks@0', 1], ['GalaxySpace:callistoblocks@1', 1]] }]
+      actions: [{ id: 'callisto_rock', name: '开采木卫四岩石', time: 3, toolTypes: ['pick'], out: [['GalaxySpace:callistoblocks@0', 1], ['GalaxySpace:callistoblocks@1', 1]] }, ...POOR_ORE_SEARCHES.at('callisto')]
     },
     {
       id: 'mercury', name: '水星', tier: 4, dimension: 37, background: 'bg/mercury.webp',
       mapIcon: 'bg/space-map/mercury.png',
       mission: mission('first_mercury',4),
-      actions: [{ id: 'mercury_rock', name: '开采水星岩石', time: 3, toolTypes: ['pick'], out: [['GalaxySpace:mercuryblocks@0', 1], ['GalaxySpace:mercuryblocks@1', 1], ['GalaxySpace:mercuryblocks@2', 1]] }]
+      actions: [{ id: 'mercury_rock', name: '开采水星岩石', time: 3, toolTypes: ['pick'], out: [['GalaxySpace:mercuryblocks@0', 1], ['GalaxySpace:mercuryblocks@1', 1], ['GalaxySpace:mercuryblocks@2', 1]] }, ...POOR_ORE_SEARCHES.at('mercury')]
     },
     {
       id: 'venus', name: '金星', tier: 4, dimension: 39, background: 'bg/venus.webp',
@@ -105,6 +105,7 @@
       mapIcon: 'bg/space-map/proteus.png',
       mission: mission('first_proteus',6),
       actions: [{ id: 'proteus_rock', name: '开采海卫八岩石', time: 3, toolTypes: ['pick'], out: [['GalaxySpace:proteusblocks@0', 1], ['GalaxySpace:proteusblocks@1', 1], ['GalaxySpace:proteusblocks@2', 1]] },
+        ...POOR_ORE_SEARCHES.at('proteus'),
         C.dungeon('proteus_dungeon', '海卫八地牢', 'GalaxySpace:proteusblocks@3', 7)
       ]
     },
@@ -112,7 +113,7 @@
       id: 'triton', name: '海卫一', tier: 6, dimension: 48,
       mapIcon: 'bg/space-map/triton.png',
       mission: mission('first_triton',6),
-      actions: [{ id: 'triton_rock', name: '开采海卫一岩石', time: 3, toolTypes: ['pick'], out: [['GalaxySpace:tritonblocks@0', 1], ['GalaxySpace:tritonblocks@1', 1], ['GalaxySpace:tritonblocks@2', 1]] }]
+      actions: [{ id: 'triton_rock', name: '开采海卫一岩石', time: 3, toolTypes: ['pick'], out: [['GalaxySpace:tritonblocks@0', 1], ['GalaxySpace:tritonblocks@1', 1], ['GalaxySpace:tritonblocks@2', 1]] }, ...POOR_ORE_SEARCHES.at('triton')]
     },
     {
       id: 'pluto', name: '冥王星', tier: 7, dimension: 49,

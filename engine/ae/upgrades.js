@@ -39,6 +39,7 @@
     return count(m,'inverter')>0?!found:!list.length||found;
   }
   function supports(m){return !!host(m);}
+  function supportedCards(m){var h=host(m);return h?Object.keys(cards).filter(function(meta){return h[cards[meta].type];}).map(function(meta){return prefix+meta;}).filter(function(k){return !!CONTENT.item(k);}):[];}
   function accepts(m,index,s){var h=host(m),c=card(s);return !!h&&!!c&&index>=0&&index<h.slots&&!s.entityUid&&!!h[c.type]&&count(m,c.type,index)<h[c.type];}
   function reconcile(S,m){
     var h=host(m);if(!h)return false;
@@ -58,5 +59,5 @@
     var arr=ensure(m);return {arr:arr,index:i,get:function(){return arr[i];},set:function(s){arr[i]=s;AE_FACTORY.invalidate(S);},accepts:function(s){return accepts(m,i,s);},cap:function(){return 1;}};
   });
   root.AE_UPGRADES={card:card,ensure:ensure,slots:slots,count:count,patternSlots:patternSlots,period:period,sampleSlots:sampleSlots,
-    samples:samples,matches:matches,transferLimit:transferLimit,ioLimit:ioLimit,invert:function(m){return count(m,'inverter')>0;},supports:supports,accepts:accepts,reconcile:reconcile};
+    samples:samples,matches:matches,transferLimit:transferLimit,ioLimit:ioLimit,invert:function(m){return count(m,'inverter')>0;},supports:supports,supportedCards:supportedCards,accepts:accepts,reconcile:reconcile};
 })(typeof window!=='undefined'?window:globalThis);

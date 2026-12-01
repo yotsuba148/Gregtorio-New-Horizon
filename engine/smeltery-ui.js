@@ -1,26 +1,282 @@
-/* One stable controller view: ordered melt, real installations and one-shot faucets. */
 (function(root){
- 'use strict';var ctx=null,signature='';
- function E(v){return esc(v);}function icon(k,n){return iconHtml(k,n||30);}function B(label,attr,disabled){return '<button type="button" class="btn" '+attr+(disabled?' disabled':'')+'>'+label+'</button>';}
- function current(){return ctx&&ENTITIES.get(ctx.state,ctx.uid);}function ref(kind,row,index){var r={type:'smeltery',uid:ctx.uid,kind:kind};if(row)r.row=row;if(index!=null)r.index=index;return r;}
- function slot(r,label,ghost,extra){var ep=ITEM_TRANSFER.endpoint(ctx.state,r),s=ep&&ep.get&&ep.get();return '<button type="button" class="sm-slot '+(extra||'')+(ep?'':' sm-unavailable')+'" data-transfer-ref=\''+E(JSON.stringify(r))+'\' title="'+E(s?nameOf(s.k)+(r.kind==='faucet'?'，左键浇铸一次；右键取回':''):label)+'" aria-label="'+E(label)+'">'+(s?icon(s.k)+'<span class="sm-count">'+ITEM_TRANSFER.count(s)+'</span>':ghost?'<span class="sm-ghost">'+icon(ghost)+'</span>':'<span class="sm-plus">＋</span>')+'</button>';}
- function fluidName(f){return GD.fluids[f]||f;}
- function color(f){var fixed={'iron.molten':'#bdc7cf','copper.molten':'#d28c59','tin.molten':'#c9d4cf','bronze.molten':'#bc9655','gold.molten':'#d7bd51','glass.molten':'#9accc8','stone.seared':'#777f83','aluminum.molten':'#d6d9dc','aluminumbrass.molten':'#d6bd70','water':'#75aec9'};if(fixed[f])return fixed[f];var h=0;for(var c of f)h=(h*31+c.charCodeAt(0))>>>0;return'hsl('+(h%360)+' 32% 62%)';}
- function pool(m){var layers=(m.tanksOut||[]).filter(Boolean),total=SMELTERY.total(layers),top=layers.slice().reverse();return '<div class="sm-pool"><h4>熔池 <small>'+total+' / '+SMELTERY.capacity+' mB</small></h4><div class="sm-pool-inner"><div class="sm-cocktail" aria-label="熔液分层，底层从浇注口流出">'+layers.map(function(t,i){return '<button type="button" data-sm-fluid="'+E(t.f)+'" class="sm-layer'+(!i?' selected':'')+'" style="height:'+(t.mb/SMELTERY.capacity*100)+'%;background:'+color(t.f)+'" title="'+E(fluidName(t.f)+' '+t.mb+' mB，点击移到底层')+'" aria-label="选择'+E(fluidName(t.f))+'"></button>';}).join('')+(!layers.length?'<span class="sm-tank-empty">空熔池</span>':'')+'</div><div class="sm-fluid-list">'+top.map(function(t){return '<button data-sm-fluid="'+E(t.f)+'" class="sm-fluid-row'+(layers[0]===t?' selected':'')+'"><i style="background:'+color(t.f)+'"></i><span>'+E(fluidName(t.f))+'<small>'+t.mb+' mB'+(layers[0]===t?'，当前底层':'')+'</small></span></button>';}).join('')+(!layers.length?'<p>熔炼后在这里选择<br>浇注口流出的熔液</p>':'')+'</div></div></div>';}
- function structure(m){var plan=STRUCTURES.plan(m,{}),installed=m.structure&&m.structure.installedParts||[];return '<section class="sm-structure"><div class="sm-section-heading"><b>炉体 <span class="sm-formed">'+(m.structure&&m.structure.formed?'已建成':'未建成')+'</span></b>'+B(m.structure&&m.structure.formed?'补齐炉体':'建造炉体','data-sm-build="1"',!!m.job)+'</div><div class="sm-parts">'+plan.parts.map(function(p){var n=installed.filter(function(s){return CONTENT.canonicalKey(s.k)===CONTENT.canonicalKey(p.k);}).reduce(function(n,s){return n+s.n;},0),stock=COMMANDS.owned(ctx.state,function(k){return k===CONTENT.canonicalKey(p.k);}).reduce(function(n,s){return n+s.n;},0);return '<div title="'+E(nameOf(p.k))+'">'+icon(p.k,22)+'<span>'+E(nameOf(p.k))+'<small>已装 '+n+' / '+p.n+'，库存 '+stock+'</small></span></div>';}).join('')+'</div></section>';}
- function station(m,r,index){var c=SMELTERY.child(ctx.state,m,r),w=m.smelteryCasting,kind=c&&(c.k===SMELTERY.kinds.table?'浇铸台':'浇铸盆');return '<article class="sm-station'+(w.target==='casting'&&w.activeRow===r.id?' selected':'')+'" data-sm-row="'+r.id+'"><header><button data-sm-select="'+r.id+'">'+(index+1)+'，'+(kind||'待放设施')+'</button>'+B('×','data-sm-remove="'+r.id+'" title="拆除这个浇铸工位，里面的物品会掉到地上"')+'</header><div class="sm-faucet">'+slot(ref('faucet',r.id),'放入浇注口',SMELTERY.faucet,'sm-faucet-control')+'<small>点击浇一次</small></div><div class="sm-casting-deck"><div>'+slot(ref('cast',r.id,0),c&&c.k===SMELTERY.kinds.basin?'浇铸原料（可空）':'放入铸模或制模原料',null)+'<small>'+(c&&c.k===SMELTERY.kinds.basin?'原料（可空）':'铸模 / 原料')+'</small></div><div>'+slot(ref('station',r.id),'放入浇铸台或浇铸盆',SMELTERY.kinds.table)+'<small>台 / 盆</small></div><div>'+slot(ref('output',r.id,0),'取出浇铸产物',null,'sm-output')+'<small>产物</small></div></div><div class="sm-progress"><i data-sm-cast-progress="'+r.id+'"></i></div><div class="sm-cast-state" data-sm-cast-state="'+r.id+'"></div><div class="sm-hopper">'+slot(ref('hopper',r.id),'只可放入漏斗',SMELTERY.hopper)+'<span>→</span>'+icon('minecraft:chest@0',22)+'</div>'+B('自动浇铸：'+(c&&c.automaticCasting?'开':'关'),'data-sm-auto="'+r.id+'" aria-pressed="'+!!(c&&c.automaticCasting)+'"',!c||!SMELTERY.hasFaucet(c))+'</article>';}
- function body(m){var w=SMELTERY.ensure(m,ctx.state),legacy=(ctx.state.fx.machines||[]).filter(function(c){return Object.values(SMELTERY.kinds).includes(c.k)&&c.location&&c.location.kind==='world'&&c.location.dim===m.location.dim;});var html='<div class="sm-overview"><div class="sm-furnace"><section class="sm-inputs'+(w.target!=='casting'?' selected':'')+'"><button class="sm-input-heading" data-sm-input-target="1">熔炼原料</button><div class="sm-input-grid">'+Array.from({length:9},function(_,i){return slot(ref('input',null,i),'放入熔炼原料');}).join('')+'</div><div class="sm-progress"><i data-sm-melt-progress></i></div><small class="sm-melt-state" data-sm-melt-state></small></section>'+pool(m)+'<section class="sm-fuel"><h4>岩浆燃料</h4>'+slot({type:'machine',uid:m.uid,kind:'fin',index:0},'用容器倒入岩浆','minecraft:lava_bucket@0')+'<div class="sm-lava-level" title="岩浆余量">'+FLUID_RENDERER.html(m.tanksIn&&m.tanksIn[0],STRUCTURES.instance(m).fluidInputTanks[0])+'</div><small>'+(m.tanksIn&&m.tanksIn[0]?m.tanksIn[0].mb:0)+' mB</small><small>'+(m.smelteryFuelTicks>0?'炉内有余热':'')+'</small></section></div></div><section class="sm-casting"><div class="sm-section-heading"><b>浇铸工位</b>'+B('＋ 添加槽位','data-sm-add="1"',w.rows.length>=32)+'</div><p class="sm-hint">浇注口只取底层熔液。开启自动浇铸后连续浇注。漏斗把成品送入仓库；仓库满时，成品留在浇铸台或浇铸盆里。</p><div class="sm-stations">'+w.rows.map(function(r,i){return station(m,r,i);}).join('')+'</div></section>'+structure(m);
-  var recovery=[];SMELTERY.stations(ctx.state,m).forEach(function(c){var r=w.rows.find(function(r){return r.uid===c.uid;});c.castingRecovery.forEach(function(s,i){if(s)recovery.push(slot(ref('recovery',r.id,i),'取出物品'));});c.outs.forEach(function(s,i){if(s&&i)recovery.push(slot(ref('output',r.id,i),'取出产物'));});if((c.tanksIn||[]).some(Boolean))recovery.push('<span class="sm-old-fluid">工位内剩余流体：'+c.tanksIn.filter(Boolean).map(function(t){return E(fluidName(t.f))+' '+t.mb+' mB';}).join(' / ')+'，可继续匹配浇铸</span>');});if(recovery.length)html+='<section class="sm-recovery"><b>工位内物品</b><div>'+recovery.join('')+'</div></section>';
-  if(legacy.length)html+='<section class="sm-recovery"><b>可安装的浇铸工位</b><div>'+legacy.map(function(c){return B(icon(c.k,22)+E(nameOf(c.k)),'data-sm-import="'+c.uid+'"');}).join('')+'</div></section>';return html;
+ 'use strict';
+ const pageSize=4,inputColumns=3,inputVisibleRows=3,visibleFluids=18;
+ const inputViews=new WeakMap();
+ let stockCache;
+ let context,signature='';
+ const pane=()=>TINKERS_WORKSHOP_UI.panel('furnace');
+ const current=()=>context&&ENTITIES.get(context.state,context.furnaceUid);
+ const ref=(kind,row,index)=>({type:'smeltery',uid:context.furnaceUid,kind,row,index});
+ const square=TINKERS_WORKSHOP_UI.square;
+ const slot=(ref,label,ghost,extra,showEmptyTip)=>TINKERS_WORKSHOP_UI.slot(context.state,ref,label,ghost,extra,showEmptyTip);
+ const icon=(key,size)=>TINKERS_WORKSHOP_UI.icon(key,size);
+ const fluidName=f=>GD.fluids[f]||f;
+ const metals={'iron.molten':'#b9c7cf','copper.molten':'#d28c59','tin.molten':'#c9d4cf','bronze.molten':'#bc9655','gold.molten':'#d7bd51','glass.molten':'#9accc8','stone.seared':'#777f83','aluminum.molten':'#d6d9dc','aluminumbrass.molten':'#d6bd70','water':'#75aec9'};
+ function color(f){
+  if(metals[f])return metals[f];
+  let h=0;for(const c of f)h=(h*31+c.charCodeAt(0))>>>0;
+  return 'hsl('+(h%360)+' 32% 62%)';
  }
- function fit(){if(ctx)FACTORY.mountNote(document.getElementById('popup'),current(),ctx.state,ctx.save);var win=document.querySelector('#popup .sm-window');if(!win)return;var z=uiZoom(),top=document.querySelector('#top').getBoundingClientRect().bottom,bottom=document.querySelector('#bottom').getBoundingClientRect().top,main=document.querySelector('main').getBoundingClientRect();win.style.width=Math.max(260,Math.min(780,(main.width-20)/z))+'px';win.style.height=Math.max(150,Math.min(650,(bottom-top-16)/z))+'px';win.style.left=((main.left+main.right)/2/z)+'px';win.style.top=((top+bottom)/2/z)+'px';}
- function paint(m,win){var progress=win.querySelector('[data-sm-melt-progress]');progress.style.width=(m.job?Math.min(100,m.job.progressTicks/m.job.durationTicks*100):0)+'%';win.querySelector('[data-sm-melt-state]').textContent=m.job?'熔炼 '+nameOf(m.job.inputs&&m.job.inputs[0]?m.job.inputs[0].k:m.job.recipe.in[0].k):m.status&&m.status.text||'等待原料';var w=m.smelteryCasting;w.rows.forEach(function(r){var c=SMELTERY.child(ctx.state,m,r),bar=win.querySelector('[data-sm-cast-progress="'+r.id+'"]'),status=win.querySelector('[data-sm-cast-state="'+r.id+'"]');if(bar)bar.style.width=(c&&c.job?Math.min(100,c.job.progressTicks/c.job.durationTicks*100):0)+'%';if(status)status.textContent=!c?'先放台或盆':c.job?'冷却中':c.outs.some(Boolean)?c.status&&c.status.code==='CASTING_WAREHOUSE'?'仓库已满，产物保留':'取出产物':c.automaticCasting?c.status&&c.status.text||'自动浇铸':SMELTERY.hasFaucet(c)?'等待点击浇注口':'放入浇注口';});}
- function refresh(force){var m=current(),win=document.querySelector('#popup:not([hidden]) .sm-window');if(!m||!win)return;SMELTERY.ensure(m,ctx.state);var stock=COMMANDS.owned(ctx.state,function(k){return STRUCTURES.plan(m,{}).parts.some(function(p){return CONTENT.canonicalKey(p.k)===k;});}),next=JSON.stringify([m.ins,m.tanksIn,m.tanksOut,m.smelteryFuelTicks>0,m.smelteryCasting,m.job&&m.job.recipeId,!!m.job,m.structure,SMELTERY.stations(ctx.state,m).map(function(c){return[c.uid,c.k,c.ins,c.outs,!!c.job,c.castingParts,c.attachments,c.castingRecovery,c.automaticCasting];}),stock]);if(force||next!==signature){signature=next;var host=win.querySelector('.sm-body'),y=host.scrollTop,fluid=host.querySelector('.sm-fluid-list'),fTop=fluid&&fluid.scrollTop;UI_KIT.patch(host,body(m));host.scrollTop=y;fluid=host.querySelector('.sm-fluid-list');if(fluid)fluid.scrollTop=fTop||0;win.querySelector('[data-sm-clear]').disabled=!!m.job||SMELTERY.stations(ctx.state,m).some(function(c){return !!c.job;});if(root.ITEM_DRAG)ITEM_DRAG.refresh(host);}paint(m,win);fit();}
- function open(uid,state,save){var m=ENTITIES.get(state,uid);if(!m||m.k!==SMELTERY.key)return;ENGINE.ensure(m);SMELTERY.ensure(m,state);FACTORY.close();WORLD_PANELS.close();ctx={uid:m.uid,state:state,save:save};signature='';var popup=document.querySelector('#popup');popup.hidden=false;popup.classList.add('noback');if(!popup.querySelector('.sm-window'))popup.innerHTML='<div class="box sm-window"><header class="sm-heading">'+icon(m.k,30)+'<div><h3>匠魂冶炼炉</h3><small>熔炼，选底层熔液，浇铸</small></div>'+B('‹ 世界设施','data-wp-open="smeltery"')+'</header><div class="sm-body"></div><footer class="sm-footer">'+B('清空剩余流体','data-sm-clear="1"')+B('拆除冶炼炉','data-sm-pack="1"')+B('关闭','data-popclose="1"')+'</footer></div>';refresh(true);}
- function changed(){markInv();markDynamic();ctx.save();refresh();renderDyn();ITEM_DRAG.refresh();}
- function report(result,success){if(result.ok){changed();if(success)toastAt(null,success);}else toastAt(null,({INPUT:'炉体材料不足',LIMIT:'最多添加32个工位',MACHINE:'工位已不存在',LOCATION:'无法将这个工位装到此炉',CASTING_CONTENTS:'先取出槽位内物品与组件'})[result.code]||SMELTERY.message(result.code));}
- function targets(source,state){if(!ctx||ctx.state!==state||!document.querySelector('#popup:not([hidden]) .sm-window'))return null;if(source.type!=='bag')return[{type:'bag',group:true}];var m=current(),w=SMELTERY.ensure(m,state),r=SMELTERY.row(m,w.activeRow,state),c=SMELTERY.child(state,m,r),s=ITEM_TRANSFER.endpoint(state,source).get();if(!s)return[];if(Object.values(SMELTERY.kinds).includes(s.k))return[ref('station',r.id)];if(s.k===SMELTERY.faucet)return[ref('faucet',r.id)];if(s.k===SMELTERY.hopper)return[ref('hopper',r.id)];if(w.target==='casting'&&c){var cast=ref('cast',r.id,0),e=ITEM_TRANSFER.endpoint(state,cast);if(e.accepts(s))return[cast];}return Array.from({length:9},function(_,i){return ref('input',null,i);});}
- if(document.addEventListener){document.addEventListener('pointerdown',function(e){var slot=e.target.closest('.sm-window [data-transfer-ref]');if(!slot||!ctx)return;var r=JSON.parse(slot.dataset.transferRef),m=current(),w=m.smelteryCasting;if(r.type==='smeltery'&&r.kind==='faucet'&&e.button===0&&!ITEM_DRAG.quickModifier(e)&&!ITEM_CURSOR.held(ctx.state)){var c=SMELTERY.child(ctx.state,m,SMELTERY.row(m,r.row,ctx.state));if(!c)return;e.preventDefault();e.stopImmediatePropagation();ITEM_DRAG.end();return report(SMELTERY.pour(ctx.state,m,c));}if(r.type==='smeltery'){w.target=r.kind==='input'?'melt':'casting';if(r.row)w.activeRow=r.row;}},true);
- document.addEventListener('click',function(e){var t=e.target.closest('[data-sm-auto],[data-sm-fluid],[data-sm-build],[data-sm-add],[data-sm-remove],[data-sm-select],[data-sm-input-target],[data-sm-clear],[data-sm-pack],[data-sm-import]');if(!t||!ctx)return;e.preventDefault();e.stopImmediatePropagation();var d=t.dataset,m=current(),w=m.smelteryCasting;if(d.smAuto){var station=SMELTERY.child(ctx.state,m,SMELTERY.row(m,d.smAuto,ctx.state));if(station){station.automaticCasting=!station.automaticCasting;return changed();}return;}if(d.smFluid)return report(SMELTERY.selectFluid(m,d.smFluid));if(d.smBuild)return report(STRUCTURES.fillFixed(ctx.state,m,{}),'炉体已建成');if(d.smAdd){var r=SMELTERY.addRow(ctx.state,m);if(r.ok)w.target='casting';return report(r);}if(d.smRemove){ITEM_DRAG.returnHeld();return report(SMELTERY.removeRow(ctx.state,m,d.smRemove));}if(d.smSelect){w.activeRow=d.smSelect;w.target='casting';return changed();}if(d.smInputTarget){w.target='melt';return changed();}if(d.smClear)return report(ENTITIES.discardFluids(ctx.state,m.uid),'剩余流体已清空');if(d.smImport){var c=ENTITIES.get(ctx.state,d.smImport);return report(SMELTERY.install(ctx.state,m,c.k===SMELTERY.kinds.table?'table':'basin',c.uid),'浇铸工位已安装');}if(d.smPack){ITEM_DRAG.returnHeld();var result=ENTITIES.pack(ctx.state,m.uid);if(!result.ok)return report(result);markInv();markDynamic();ctx.save();ctx=null;WORLD_PANELS.open('smeltery');renderDyn();}},true);}
- root.SMELTERY_UI={open:open,refresh:refresh,targets:targets,close:function(){ctx=null;signature='';},isOpen:function(){return !!ctx&&!!document.querySelector('#popup:not([hidden]) .sm-window');}};
-})(typeof window!=='undefined'?window:globalThis);
+ function report(result){
+  if(result.ok){TINKERS_WORKSHOP_UI.changed();return;}
+  toastAt(null,({INPUT:'材料不足',EXPANSION_LIMIT:'冶炼炉已达到容量上限',NO_MACHINE:'库存中没有冶炼炉控制器',LIMIT:'最多 32 列浇铸槽',
+   MACHINE:'找不到浇铸台或浇铸盆',LOCATION:'找不到可安装的浇铸台或浇铸盆'})[result.code]||SMELTERY.message(result.code));
+ }
+ function stock(S){
+  if(stockCache?.state===S&&stockCache.revision===inventoryRevision)return stockCache.counts;
+  const counts=new Map(COMMANDS.owned(S,SMELTERY.constructionMaterial).map(item=>[item.k,item.n]));
+  stockCache={state:S,revision:inventoryRevision,counts};
+  return counts;
+ }
+ function furnacePicker(furnaces,m){
+  const selection=furnaces.length>1?'<select data-item-controls data-sm-furnaces aria-label="选择冶炼炉">'+furnaces.map((f,i)=>
+   '<option value="'+esc(f.uid)+'"'+(f===m?' selected':'')+'>'+(i+1)+'</option>').join('')+'</select>':'';
+  return selection;
+ }
+ function pool(m){
+  const fluids=(m.tanksOut||[]).filter(Boolean),capacity=SMELTERY.capacity(m);
+  const liquid=fluids.map(t=>'<i style="width:'+(t.mb/capacity*100)+'%;background:'+color(t.f)+'"></i>').join('');
+  const overflow=fluids.length>visibleFluids;
+  const buttons=fluids.slice(0,overflow?visibleFluids-1:visibleFluids).map((t,i)=>square(
+   fluidName(t.f)+' '+t.mb.toLocaleString()+' mB'+(!i?'，优先浇铸':'\n点击后优先浇铸'),'data-sm-fluid="'+esc(t.f)+'" aria-pressed="'+(!i)+'"',
+   '<i class="sm-fluid-chip" style="background:'+color(t.f)+'"></i>'));
+  if(overflow)buttons.push('<label class="sm-fluid-more">…<select data-item-controls data-sm-fluids aria-label="更多熔液">'+
+   '<option value="" disabled selected>…</option>'+fluids.map(t=>'<option value="'+esc(t.f)+'">'+esc(fluidName(t.f)+' '+t.mb.toLocaleString()+' mB')+'</option>').join('')+'</select></label>');
+  return '<div class="sm-pool"><header><strong>熔池</strong><span>'+SMELTERY.total(fluids).toLocaleString()+' / '+capacity.toLocaleString()+' mB</span></header>'+
+   '<div class="sm-reservoir">'+liquid+'</div><div class="sm-fluid-list">'+buttons.join('')+'</div></div>';
+ }
+ function deployment(m,furnaces){
+  const S=context.state,draft=SMELTERY.construction(S,m),counts=stock(S);
+  const enough=draft.cost.every(p=>(counts.get(p.k)||0)>=p.n);
+  const cells=draft.required.map(part=>{
+   const installed=draft.installed.find(p=>p.k===part.k)?.n||0;
+   const have=(counts.get(part.k)||0)+installed;
+   const needed=draft.cost.find(p=>p.k===part.k)?.n||0;
+   return '<div class="sm-build-part"><span class="iw-slot">'+icon(part.k,23)+'</span>'+
+    '<span>'+esc(nameOf(part.k))+'</span><output'+(needed>(counts.get(part.k)||0)?' class="is-missing"':'')+'>'+have.toLocaleString()+' / '+part.n+'</output></div>';
+  }).join('');
+  return '<div class="sm-deployment" data-ui-key="sm-deployment"><section class="sm-panel"><header><strong>所需材料</strong>'+
+   (context.newFurnace?square('返回冶炼炉','data-sm-back="1"','‹'):furnacePicker(furnaces,m))+
+   '</header><div class="sm-build-parts">'+cells+'</div><footer><button type="button" class="sm-text-button" data-item-controls data-sm-deploy="1"'+
+   (enough?'':' disabled')+'>部署冶炼炉</button></footer></section></div>';
+ }
+ function expansion(m){
+  const {k,n}=SMELTERY.expansion,have=stock(context.state).get(k)||0;
+  return '<section class="sm-panel sm-expansion" aria-label="扩建"><span class="iw-slot" data-tip="'+esc(nameOf(k))+'">'+icon(k,23)+'</span>'+
+   '<output>'+have.toLocaleString()+' / '+n+'</output><button type="button" class="sm-text-button" data-item-controls data-sm-expand="1"'+
+   (have>=n&&SMELTERY.canExpand(m)?'':' disabled')+'>扩建</button></section>';
+ }
+ const stationRequired='先装浇铸台或浇铸盆';
+ function station(m,row,index){
+  const id=esc(row.id),child=SMELTERY.child(context.state,m,row);
+  return '<article class="sm-lane" data-sm-row="'+id+'" aria-label="第 '+(index+1)+' 列浇铸槽">'+
+   slot(ref('faucet',row.id),child?'放入浇注口':stationRequired,SMELTERY.faucet,'sm-faucet-control')+
+   slot(ref('cast',row.id,0),child?'铸模或原料':stationRequired)+
+   slot(ref('station',row.id),'浇铸台或浇铸盆',SMELTERY.kinds.table)+
+   slot(ref('output',row.id,0),'产物',null,'iw-output')+
+   slot(ref('hopper',row.id),child?'放入漏斗可将产物收纳进仓库':stationRequired,SMELTERY.hopper)+
+   '<div class="sm-lane-foot"><button type="button" class="iw-switch" data-item-controls data-sm-auto="'+id+'" aria-label="自动浇铸" aria-pressed="'+
+    !!child?.automaticCasting+'"'+(!SMELTERY.hasFaucet(child)?' disabled':'')+'><span></span></button>'+
+   '<div class="iw-progress" aria-hidden="true"><i data-sm-cast-progress="'+id+'"></i></div></div></article>';
+ }
+ function recovery(w,children,legacy){
+  const items=[];
+  for(const child of children){
+   const row=w.rows.find(r=>r.uid===child.uid);if(!row)continue;
+   child.castingRecovery.forEach((s,i)=>{if(s)items.push(slot(ref('recovery',row.id,i),'取出旧工位物品'));});
+   child.outs.forEach((s,i)=>{if(s&&i)items.push(slot(ref('output',row.id,i),'取出浇铸产物',null,'iw-output'));});
+  }
+  for(const child of legacy)items.push(square('安装 '+nameOf(child.k),'data-sm-import="'+esc(child.uid)+'"',icon(child.k)));
+  return items.length?'<div class="iw-recovery" aria-label="旧存档物品和待安装设备">'+items.join('')+'</div>':'';
+ }
+ function body(m,w,castPage,furnaces,children,legacy){
+  if(context.newFurnace||!m?.structure?.formed)return deployment(context.newFurnace?null:m,furnaces);
+  const fuel=m.tanksIn?.[0],tip='岩浆 '+(fuel?.mb||0).toLocaleString()+' mB';
+  const castPages=Math.ceil(w.rows.length/pageSize);
+  const rails=Array.from({length:pageSize},(_,i)=>{
+   const index=castPage*pageSize+i,row=w.rows[index];
+   return row?station(m,row,index):'<div class="sm-empty-lane" aria-hidden="true"></div>';
+  }).join('');
+  return '<div class="sm-workspace" data-ui-key="sm-workspace"><section class="sm-panel sm-main"><header><strong>原料</strong><div class="iw-controls">'+
+   furnacePicker(furnaces,m)+square('再建一座冶炼炉','data-sm-new="1"','+')+'</div></header>'+
+   '<div class="sm-charge"><div class="sm-inputs"><div class="sm-input-scroll" data-ui-preserve role="group" aria-label="熔炼原料">'+
+   '<div class="sm-input-grid"><div class="sm-input-visible"></div></div></div>'+
+   '<div class="iw-progress" aria-label="熔炼进度"><i data-sm-melt-progress></i></div></div>'+
+   '<div class="sm-fuel">'+slot({type:'machine',uid:m.uid,kind:'fin',index:0},'用桶或单元加入岩浆','minecraft:lava_bucket@0')+
+   '<div class="sm-lava-level" data-tip="'+tip+'">'+FLUID_RENDERER.html(fuel,STRUCTURES.instance(m).fluidInputTanks[0])+'</div></div></div>'+pool(m)+'</section>'+
+   '<section class="sm-panel sm-casting"><header><strong>浇铸</strong><div class="iw-controls">'+
+   (castPages>1?square('上一组浇铸','data-sm-page="-1"','‹',castPage===0,'')+square('下一组浇铸','data-sm-page="1"','›',castPage+1>=castPages,''):'')+
+   square('添加浇铸槽','data-sm-add="1"','+',w.rows.length>=32)+'</div></header>'+
+   '<div class="sm-lanes">'+rails+'</div></section>'+expansion(m)+'</div>'+recovery(w,children,legacy);
+ }
+ const castingTips={FLUID_AMOUNT:'底层熔液不够浇一批',RECIPE:'底层熔液不适用当前铸模',
+  LOCAL_FLUID:'浇铸槽还有其他熔液',RUNNING:'正在冷却',CASTING_COOLING:'正在冷却',CASTING_OUTPUT:'先取走产物'};
+ function setTip(node,tip){
+  if(tip){if(node.dataset.tip!==tip)node.dataset.tip=tip;}
+  else if(node.hasAttribute('data-tip'))node.removeAttribute('data-tip');
+ }
+ function paint(host,m,children){
+  const bar=host.querySelector('[data-sm-melt-progress]');
+  if(bar){
+   const pct=m.job?Math.min(100,m.job.progressTicks/m.job.durationTicks*100):0;
+   const width=pct+'%',tip=m.status?.text||'';
+   if(bar.style.width!==width)bar.style.width=width;
+   setTip(bar.parentElement,tip);
+  }
+  for(const lane of host.querySelectorAll('[data-sm-row]')){
+   const row=m.smelteryCasting.rows.find(r=>r.id===lane.dataset.smRow),child=children.find(c=>c.uid===row?.uid);
+   const progress=lane.querySelector('[data-sm-cast-progress]');
+   const current=child?.job?Math.min(100,child.job.progressTicks/child.job.durationTicks*100):0;
+   const width=current+'%';
+   if(progress.style.width!==width)progress.style.width=width;
+   const automatic=lane.querySelector('[data-sm-auto]');
+   const local=(child?.tanksIn||[]).filter(Boolean).map(t=>fluidName(t.f)+' '+t.mb+' mB');
+   const status=child?.status;
+   const active=!!child?.automaticCasting;
+   const failure=active&&status&&!['FLUID','CASTING_MANUAL','CASTING_READY'].includes(status.code)?
+    castingTips[status.code]||status.text:null;
+   setTip(automatic,['自动浇铸',failure,...local].filter(Boolean).join('\n'));
+  }
+ }
+ // Keep the full scroll height while rendering only the nearby rows.
+ function renderInputs(scroller,m){
+  let view=inputViews.get(scroller);
+  if(!view){
+   view={grid:scroller.firstElementChild,slots:scroller.querySelector('.sm-input-visible')};
+   inputViews.set(scroller,view);
+   scroller.addEventListener('scroll',()=>renderInputs(scroller,view.machine));
+  }
+  const switched=view.machine!==m;
+  if(switched){view.machine=m;scroller.scrollTop=0;}
+  const count=SMELTERY.inputSlots(m),rows=count/inputColumns;
+  if(view.rows!==rows){view.grid.style.setProperty('--sm-rows',rows);view.rows=rows;}
+  const rowHeight=scroller.clientHeight/inputVisibleRows;
+  if(!rowHeight)return;
+  const top=Math.floor(scroller.scrollTop/rowHeight);
+  const first=Math.max(0,top-1);
+  const start=first*inputColumns,end=Math.min(rows,top+inputVisibleRows+2)*inputColumns;
+  const next=JSON.stringify(m.ins.slice(start,end));
+  if(switched||view.start!==start||view.stacks!==next){
+   view.start=start;view.stacks=next;
+   view.slots.style.setProperty('--sm-first-row',first);
+   UI_KIT.patch(view.slots,Array.from({length:end-start},(_,i)=>{
+    const index=start+i;
+    return '<div class="sm-melt-slot" data-ui-key="sm-melt-'+index+'">'+slot(ref('input',null,index),'熔炼原料',null,null,false)+
+     '<div class="sm-slot-heat iw-progress" aria-hidden="true" hidden><i data-sm-slot-progress="'+index+'"></i></div></div>';
+   }).join(''));
+  }
+  for(const fill of view.slots.querySelectorAll('[data-sm-slot-progress]')){
+   const progress=SMELTERY.heatProgress(m,Number(fill.dataset.smSlotProgress));
+   const width=(Math.min(1,progress)*100)+'%';
+   if(fill.style.width!==width)fill.style.width=width;
+   const hidden=!(progress>0);
+   if(fill.parentElement.hidden!==hidden)fill.parentElement.hidden=hidden;
+  }
+ }
+ function render(session,host,force){
+  context=session;
+  const furnaces=SMELTERY.worldFurnaces(session.state,session.state.ui.dim);
+  const m=furnaces.find(f=>f.uid===session.furnaceUid)||furnaces[0];
+  session.furnaceUid=m?.uid;
+  let w,page=0,children=[],legacy=[];
+  if(m){
+   ENGINE.ensure(m);w=SMELTERY.ensure(m,session.state);
+   children=SMELTERY.stations(session.state,m);
+   page=Math.min(session.castPages.get(m)??0,Math.ceil(w.rows.length/pageSize)-1);
+   legacy=session.state.fx.machines.filter(c=>Object.values(SMELTERY.kinds).includes(c.k)&&c.location?.kind==='world'&&c.location.dim===m.location.dim);
+  }
+  const counts=stock(session.state);
+  const next=JSON.stringify([furnaces.map(f=>f.uid),m?.uid,page,session.newFurnace,[...counts],w,m?.tanksIn,m?.tanksOut,m?.structure,
+   children.map(c=>[c.uid,c.k,c.ins,c.outs,!!c.job,c.castingParts,c.attachments,c.castingRecovery,c.automaticCasting]),legacy.map(c=>c.uid)]);
+  if(force||next!==signature){
+   signature=next;const scroll=host.scrollTop;
+   UI_KIT.patch(host,body(m,w,page,furnaces,children,legacy));host.scrollTop=scroll;
+   ITEM_DRAG.refresh(host);
+  }
+  if(m?.structure?.formed&&!session.newFurnace){
+   renderInputs(host.querySelector('.sm-input-scroll'),m);
+   paint(host,m,children);
+  }
+ }
+ function openFurnace(state){
+  if(!pane()||context?.state!==state||context.newFurnace)return null;
+  const m=current();
+  return m?.structure?.formed?m:null;
+ }
+ function feedTargets(m,stack){
+  if(!stack||Object.values(SMELTERY.kinds).includes(stack.k)||stack.k===SMELTERY.faucet||
+   stack.k===SMELTERY.hopper||stack.k.startsWith('TConstruct:metalPattern@')||!SMELTERY.acceptsMelt(stack))return [];
+  const count=SMELTERY.inputSlots(m),needed=ITEM_TRANSFER.count(stack),destinations=[];
+  for(let i=0;i<count&&destinations.length<needed;i++){
+   if(!m.ins[i])destinations.push(ref('input',null,i));
+  }
+  return destinations;
+ }
+ function targets(source,state,stack){
+  const m=openFurnace(state);
+  if(!m)return null;
+  return source.type==='bag'?feedTargets(m,stack):[{type:'bag',group:true}];
+ }
+ function shiftFeed(source,state,stack){
+  const m=source.type==='bag'&&openFurnace(state);
+  return m?feedTargets(m,stack):null;
+ }
+ document.addEventListener('pointerdown',function(e){
+  const element=e.target.closest('.iw-window [data-transfer-ref]'),m=current();
+  if(!element||!pane()?.contains(element)||!m||e.button===1)return;
+  const r=JSON.parse(element.dataset.transferRef);
+  if(r.type!=='smeltery'||!r.row||ITEM_DRAG.quickModifier(e))return;
+  const S=context.state,held=ITEM_CURSOR.held(S);
+  const child=SMELTERY.child(S,m,SMELTERY.row(m,r.row,S));
+  if(!child&&held&&['faucet','cast','hopper'].includes(r.kind)){
+   e.preventDefault();e.stopImmediatePropagation();ITEM_DRAG.end();toastAt(null,stationRequired);return;
+  }
+  if(r.kind!=='faucet'||e.button!==0||held)return;
+  if(!SMELTERY.hasFaucet(child))return;
+  e.preventDefault();e.stopImmediatePropagation();ITEM_DRAG.end();report(SMELTERY.pour(S,m,child));
+ },true);
+ document.addEventListener('change',function(e){
+  if(!pane()?.contains(e.target))return;
+  if(e.target.matches('[data-sm-furnaces]')){context.furnaceUid=e.target.value;context.newFurnace=false;TINKERS_WORKSHOP_UI.refresh();return;}
+  if(e.target.matches('[data-sm-fluids]')&&e.target.value)report(SMELTERY.selectFluid(current(),e.target.value));
+ });
+ document.addEventListener('click',function(e){
+  const button=e.target.closest('button');
+  if(!button||!pane()?.contains(button)||button.disabled)return;
+  const d=button.dataset,action=Object.keys(d).find(key=>key.startsWith('sm'));
+  if(!action)return;
+  e.preventDefault();e.stopImmediatePropagation();
+  const m=current(),S=context.state;
+  if(d.smDeploy){
+   const r=SMELTERY.deploy(S,S.ui.dim,context.newFurnace?null:m);
+   if(r.ok){context.furnaceUid=r.machine.uid;context.newFurnace=false;}
+   return report(r);
+  }
+  if(d.smNew||d.smBack){context.newFurnace=!!d.smNew;return TINKERS_WORKSHOP_UI.refresh();}
+  if(!m)return;
+  const w=m.smelteryCasting;
+  if(d.smPage){
+   const page=context.castPages.get(m)??0;
+   const next=Math.max(0,Math.min(page+Number(d.smPage),Math.ceil(w.rows.length/pageSize)-1));
+   context.castPages.set(m,next);
+   return TINKERS_WORKSHOP_UI.refresh();
+  }
+  if(d.smAuto){
+   const child=SMELTERY.child(S,m,SMELTERY.row(m,d.smAuto,S));
+   if(child){child.automaticCasting=!child.automaticCasting;TINKERS_WORKSHOP_UI.changed();}
+   return;
+  }
+  if(d.smFluid)return report(SMELTERY.selectFluid(m,d.smFluid));
+  if(d.smExpand)return report(SMELTERY.expand(S,m));
+  if(d.smAdd){
+   const r=SMELTERY.addRow(S,m);
+   if(r.ok)context.castPages.set(m,Math.floor((w.rows.length-1)/pageSize));
+   return report(r);
+  }
+  if(d.smImport){
+   const child=ENTITIES.get(S,d.smImport);
+   if(child)return report(SMELTERY.install(S,m,child.k===SMELTERY.kinds.table?'table':'basin',child.uid));
+  }
+ },true);
+ root.SMELTERY_UI={open:(uid,S,save)=>TINKERS_WORKSHOP_UI.open('furnace',S,save,uid),render,targets,shiftFeed,refresh:()=>TINKERS_WORKSHOP_UI.refresh()};
+})(window);

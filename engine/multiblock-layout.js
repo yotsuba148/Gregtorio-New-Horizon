@@ -10,6 +10,11 @@
   '<button type="button" class="btn" data-mb-zoom="1" aria-label="放大">+</button>'+
   '<button type="button" class="btn" data-mb-zoom="0">看全</button></div>';
 
+ function splitPreview(map,pane,classes){
+  return '<div class="mb-interface'+(classes?' '+classes:'')+'"><div class="mb-preview"><div class="mb-map-host">'+
+    '<div class="mb-map-layer">'+map+'</div></div>'+toolbar+'</div>'+pane+'</div>';
+ }
+
  function preview(viewport,layer,tools){
   if(previews.has(viewport))return previews.get(viewport);
   var scale=0,x=0,y=0,fit=1,atFit=true,drag=null,skipClick=false;
@@ -85,7 +90,8 @@
    controls.lastElementChild.disabled=n+1>=total;
   }
   var list=panel.querySelector('.mb-material-list');
-  if(panel.hidden!==!rows.length)panel.hidden=!rows.length;
+  var empty=!rows.length&&!panel.querySelector('.mb-build-actions button:not([hidden])');
+  if(panel.hidden!==empty)panel.hidden=empty;
   var html=rows.slice(n*pageSize,(n+1)*pageSize).join('');
   var visibleRows=Math.min(rows.length,pageSize);
   if(list._visibleRows!==visibleRows){
@@ -101,11 +107,23 @@
   panel._materialPage+=Number(button.dataset.mbPage);page(panel,panel._materialRows);
   if(button.disabled)panel.querySelector('[data-mb-page]:not(:disabled)')?.focus({preventScroll:true});
  }
- function column(label,name){
+ function fixedFill(buttonAttributes){
+  return '<div class="mb-build-actions"><button type="button" '+buttonAttributes+'>填入固定结构方块</button></div>';
+ }
+ var replaceableLabel='可更换（手动放置）';
+ function column(label,name,footer){
   return '<section class="mb-material-column '+name+'"><div class="mb-material-head"><span>'+label+'</span>'+
    '<div class="mb-material-nav" data-item-controls="true" hidden><button type="button" class="btn" data-mb-page="-1" aria-label="上一页">‹</button>'+
    '<output></output><button type="button" class="btn" data-mb-page="1" aria-label="下一页">›</button></div></div>'+
-   '<div class="mb-material-list"></div></section>';
+   '<div class="mb-material-list"></div>'+(footer||'')+'</section>';
+ }
+ function materialRow(cell,label,have,required,missing,optionsButton){
+  return '<div class="mb-material-row'+(missing?' missing':'')+'">'+cell+
+   '<span>'+root.esc(label)+'</span><b>'+have+' / '+required+'</b>'+(optionsButton||'')+'</div>';
+ }
+ function fixedRow(k,label,have,required){
+  var cell='<span class="mb-material-icon">'+root.iconOrText(k,24)+'</span>';
+  return materialRow(cell,label,have,required,have<required);
  }
  function fitDetail(pane){
   var inner=pane.firstElementChild;
@@ -148,5 +166,5 @@
   observedWindow={win:win,body:body,content:content,allowScroll:allowScroll};
   windowObserver.observe(body);windowObserver.observe(content);scheduleFit();
  }
- root.MULTIBLOCK_LAYOUT={preview:preview,toolbar:toolbar,page:page,column:column,activatePage:activatePage,fitDetail:fitDetail,fitWindow:fitWindow};
+ root.MULTIBLOCK_LAYOUT={preview:preview,toolbar:toolbar,splitPreview:splitPreview,page:page,column:column,fixedFill:fixedFill,replaceableLabel:replaceableLabel,fixedRow:fixedRow,materialRow:materialRow,activatePage:activatePage,fitDetail:fitDetail,fitWindow:fitWindow};
 })(typeof window!=='undefined'?window:globalThis);

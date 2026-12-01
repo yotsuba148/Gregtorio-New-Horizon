@@ -10,7 +10,17 @@
   function index(x,y) {
     return x>=0&&x<columns&&y>=0&&y<rows?indices.get(y*columns+x):undefined;
   }
-  const neighbors=cells.map(({x,y})=>[index(x,y-1),index(x+1,y),index(x,y+1),index(x-1,y)].filter(i=>i!==undefined));
+  function findNeighbors(positions,lookup) {
+    return positions.map(({x,y})=>[lookup(x,y-1),lookup(x+1,y),lookup(x,y+1),lookup(x-1,y)].filter(i=>i!==undefined));
+  }
+  let neighbors=findNeighbors(cells,index);
+
+  // The array index identifies the saved plot even when a client uses different coordinates.
+  function setPlotPositions(positions) {
+    const byPosition=new Map(positions.map(({x,y},i)=>[x+','+y,i]));
+    if(positions.length!==cells.length||byPosition.size!==cells.length)throw Error('Invalid field layout');
+    neighbors=findNeighbors(positions,(x,y)=>byPosition.get(x+','+y));
+  }
 
   function field(seq,name) {
     return {id:'field-'+seq,name,plots:Array(cells.length).fill(null),
@@ -106,5 +116,6 @@
   },migrateFields];
   SAVE_MIGRATIONS.register('cropsnh',{steps,validate});
   STATE_SCHEMA.register('farming',['farm']);
-  root.FARM_FIELDS={cells,columns,rows,detail,neighbors,list,active,get,create,select,rename,defaultName,managedBy,bind};
+  root.FARM_FIELDS={cells,columns,rows,detail,get neighbors(){return neighbors;},setPlotPositions,
+    list,active,get,create,select,rename,defaultName,managedBy,bind};
 })(typeof window!=='undefined'?window:globalThis);

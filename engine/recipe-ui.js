@@ -2,7 +2,7 @@
  'use strict';
  function esc(v){return String(v).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
  function name(k){return GD.items[k]||k;}
- function badge(p){return'<span class="rb-chip" title="'+esc(p.k)+'">'+(typeof iconOrText==='function'?iconOrText(p.k,22):'')+esc(name(p.k))+' ×'+p.n+(p.chance!=null&&p.chance<10000?' ('+(p.chance/100)+'%)':'')+'</span>';}
+ function badge(p){return'<span class="rb-chip">'+(typeof iconOrText==='function'?iconOrText(p.k,22):'')+esc(name(p.k))+' ×'+p.n+(p.chance!=null&&p.chance<10000?' ('+(p.chance/100)+'%)':'')+'</span>';}
  function fluid(p){return'<span class="rb-chip rb-fluid">'+esc(GD.fluids[p.f]||p.f)+' '+p.mb+' mB</span>';}
  function mount(host,m,S,save){
   if(!host)return;var cat=DEFS.of(m.k).recipeMap,family=CONTENT.dynamicFamilies[cat],all=CONTENT.recipes(cat).filter(function(r){return !family||r.id.indexOf(family.idPrefix)!==0;}),page=0,q='',tierOnly=false;

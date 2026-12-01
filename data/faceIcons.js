@@ -28,3 +28,16 @@ Object.assign(window.GD.faceIcons,{"gregtech:gt.blockmachines@140":"modicons/pha
 Object.assign(window.GD.faceIcons,{"gregtech:gt.blockmachines@859":"modicons/phase84/industrialextruder-C.png"});
 /* EX 虚空矿机控制器正面 */
 Object.assign(window.GD.faceIcons,{"gregtech:gt.blockmachines@26763":"modicons/phase84/exvoidminer1-C.png","gregtech:gt.blockmachines@26764":"modicons/phase84/exvoidminer2-C.png","gregtech:gt.blockmachines@26765":"modicons/phase84/exvoidminer3-C.png"});
+// Native chest faces for items whose captured atlas sprite is corrupt.
+Object.assign(GD.faceIcons, {
+  "Railcraft:machine.beta@11": "modicons/face/Railcraft_machine.beta_11.png",
+  "Automagy:blockTenaciousChest@0": "modicons/face/Automagy_blockTenaciousChest_0.png",
+  "Automagy:blockEagerChest@0": "modicons/face/Automagy_blockEagerChest_0.png",
+  "Automagy:blockGreedyChest@0": "modicons/face/Automagy_blockGreedyChest_0.png",
+  "minecraft:ender_chest@0": "modicons/face/minecraft_ender_chest_0.png",
+  "avaritiaddons:InfinityChest@0": "modicons/face/avaritiaddons_InfinityChest_0.png",
+  "HardcoreEnderExpansion:void_chest@0": "modicons/face/HardcoreEnderExpansion_void_chest_0.png",
+  "Forestry:apicultureChest@0": "modicons/face/Forestry_apicultureChest_0.png",
+  "Forestry:lepidopterology@0": "modicons/face/Forestry_lepidopterology_0.png",
+  "Forestry:arboriculture@0": "modicons/face/Forestry_arboriculture_0.png"
+});

@@ -2,17 +2,18 @@
 #app #popup .four-zone-machine :is(.mb-material-zone,.mb-preview){background:var(--skin-surface);border-color:var(--skin-edge)}
 #app #popup .four-zone-machine :is(.mb-material-head,.mb-view-tools,.mb-port-heading small,.mb-current-heat){color:var(--skin-ink);border-color:var(--skin-edge)}
 :root{--skin-rgb:207,215,211;--skin-ink:#263734;--skin-muted:#455955;--skin-edge:#60777366;--skin-surface:rgba(var(--skin-rgb),var(--panel-opacity,.56));--skin-slot:rgba(72,88,84,.68)}
-#app :is(.page,#top,#nav,#bottom,#popup,#msgs,.ws-modal-back,#save-slots,#player-manual){--fg:var(--skin-ink);--dim:var(--skin-muted);--ui-muted:var(--skin-muted);--line:var(--skin-edge);--ui-edge:var(--skin-edge);--panel:var(--skin-surface);--panel2:#c5cfca;--btn-bg:#d8dfda9c;--btn-bd:#667b7380;--btn-on-bg:#a2b9aa;--btn-on-bd:#3d6654;--hi:#486f59;--hi-ink:#173c2b;--ok:#286d46;--bad:#943d32;--warn:#78551e;color:var(--skin-ink);text-shadow:none}
+:root{--scrollbar-thumb:#919f96;--scrollbar-track:#cbd4cd;--scrollbar-thumb-hover:#83938a}
+#app :is(.page,#top,#nav,#bottom,#popup,#msgs,.ws-modal-back,#save-slots,#player-manual,#game-confirm){--fg:var(--skin-ink);--dim:var(--skin-muted);--ui-muted:var(--skin-muted);--line:var(--skin-edge);--ui-edge:var(--skin-edge);--panel:var(--skin-surface);--panel2:#c5cfca;--btn-bg:#d8dfda9c;--btn-bd:#667b7380;--btn-on-bg:#a2b9aa;--btn-on-bd:#3d6654;--hi:#486f59;--hi-ink:#173c2b;--ok:#286d46;--bad:#943d32;--warn:#78551e;color:var(--skin-ink);text-shadow:none}
 #app :is(#top,#nav,#bottom){background:rgba(198,208,202,calc(.4 + var(--panel-opacity,.56)*.6));border-color:var(--skin-edge)}
 #nav .navbtn{color:var(--skin-ink);background:#e1e7e170;border-color:var(--skin-edge)}
 #nav .navbtn.on{background:#b4c7b9ce;border-color:#527563;box-shadow:inset 3px 0 #527563}
 #app .page{--scene-opacity:var(--panel-opacity,.56);--panel:var(--skin-surface);--ui-surface:var(--skin-surface);--scene-card:rgba(var(--skin-rgb),calc(var(--scene-opacity)*.8));--scene-slot:rgba(70,88,82,calc(.2 + var(--scene-opacity)*.6));text-shadow:none}
-#app .page :is(.panel,#catbody,#catbar,#catfoot,#chestpage,#tree-host,#farm-host,.fx-wrap,.fx-bar,.fx-blueprints-shell,.fx-blueprints,.settings-card,.manual-workbench-panel){background:var(--skin-surface);border-color:var(--skin-edge)}
+#app .page :is(.panel,#catbody,#catbar,#catfoot,#tree-host,#farm-host,.fx-wrap,.fx-bar,.fx-blueprints-shell,.fx-blueprints,.settings-card,.manual-workbench-panel){background:var(--skin-surface);border-color:var(--skin-edge)}
 #app .page :is(.card,.facility-card,.slotbox,.chest,.forest-plot,.farm-plot,.farm-seed,.fx-tool,.matrix-top,.matrix-left,.matrix-corner){background:var(--scene-card);color:var(--skin-ink);border-color:var(--skin-edge)}
 #app #page-craft :is(#catleft,#catright,#detail,.material-matrix){background:rgba(var(--skin-rgb),calc(var(--scene-opacity)*.4))}
 #app #page-craft :is(.rc,.query-recipe){background:rgba(var(--skin-rgb),calc(var(--scene-opacity)*.7));border-color:var(--skin-edge)}
 #app #page-craft .rc.can{background:rgba(183,211,177,calc(.1 + var(--scene-opacity)*.65))}
-#app :is(.page,#popup,#msgs,#save-slots,.ws-modal-back) :is(h2,h3,h4,.dim,.sub,.slotname,.cardtx small,.ctop .warehouse-total,.chest-capacity,.settings-heading,.farm-title b,.farm-title small,.forest-title b,.forest-title small,.farm-status,.tree-state,.farm-note,.farm-roots p,.farm-seed small,.appearance-range-ends,.appearance-scope,.appearance-switch>b,.appearance-panel-control>label,.appearance-range-row>output,.dbglab,.dbgnow,.wp-note,.wp-heading h3,.facility-row small,.machine-heading,.machine-tier,.machine-status,.mb-panel-title,.mb-material-row,.mb-material-row>b,.mb-port-detail,.machine-io-title,.machine-io-label,.machine-energy,.queue-row small){color:var(--skin-ink);text-shadow:none}
+#app :is(.page,#popup,#msgs,#save-slots,.ws-modal-back) :is(h2,h3,h4,.dim,.sub,.slotname,.cardtx small,.ctop .warehouse-total,.settings-heading,.farm-title b,.farm-title small,.forest-title b,.forest-title small,.farm-status,.tree-state,.farm-note,.farm-roots p,.farm-seed small,.appearance-range-ends,.appearance-scope,.appearance-switch>b,.appearance-panel-control>label,.appearance-range-row>output,.dbglab,.dbgnow,.wp-note,.wp-heading h3,.facility-row small,.machine-heading,.machine-tier,.machine-status,.mb-panel-title,.mb-material-row,.mb-material-row>b,.mb-port-detail,.machine-io-title,.machine-io-label,.machine-energy,.queue-row small){color:var(--skin-ink);text-shadow:none}
 #app :is(.page,#popup,#save-slots,.ws-modal-back) :is(input:not([type=range]):not([type=checkbox]),select,textarea){background:#e3e9e2d9;color:var(--skin-ink);border-color:#6a807580;text-shadow:none}
 #app :is(.page,#popup,#save-slots,.ws-modal-back) select option{background:#d6ded8;color:var(--skin-ink)}
 #app :is(.page,#popup,#msgs,#save-slots,.ws-modal-back) .btn{color:var(--skin-ink);background:var(--btn-bg);border-color:var(--btn-bd);text-shadow:none}
@@ -81,7 +82,6 @@ body .saves-error{color:#943d32}
 /* Warehouse wells stay light while following the panel opacity setting. */
 #app #page-chest #chestpage .cslot{background:rgba(182,195,188,calc(.24 + var(--panel-opacity,.56)*.54));color:var(--skin-ink);border-color:#72897d77;text-shadow:none}
 #app #page-chest #chestpage .cslot:not(.empty):hover{background:rgba(207,221,210,calc(.35 + var(--panel-opacity,.56)*.55));border-color:#466c55}
-#app #page-chest #chestpage .cslot .cn{color:var(--skin-ink);text-shadow:none}
 #app #page-chest #chestpage .cslot .cnt{color:#233a2e;text-shadow:0 0 2px #edf3e8,0 0 3px #edf3e8}
 
 #app #popup .multiblock-panel,#app #popup .multiblock-panel :is(.mb-formed,.mb-port-heading strong,.mb-port-heading small,.mb-port-energy,.mb-port-energy strong,.mb-circuit-row,.mb-lock-row,.mb-upgrade-preview){color:var(--skin-ink)}

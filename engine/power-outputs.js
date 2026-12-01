@@ -3,9 +3,7 @@
 (function (root) {
   'use strict';
 
-  /* 变压器：按模式把存下的电换包发出。
-     降压时三面出低压、总电流受 ratio 限制；升压时只有特殊面出高压、一次一包。
-     三个输出面共享总电流额度，由 runner 按面顺序贪心分配，和原版一致。 */
+  // 变压器的所有输出面共享当前档位的电流上限。
   function transformerOutputs(m, d) {
     if (!d.transformer || !root.POWER_TRANSFORMER) return [];
     var v = root.POWER_TRANSFORMER.volts(m, d);
@@ -19,15 +17,16 @@
     });
   }
 
-  function of(m, d) {
+  function of(m, d, state) {
     if (!m || !d) return [];
+    if (d.energyRelay && !m.emitEnergy) return [];
     if (d.transformer) return transformerOutputs(m, d);
     if (Array.isArray(d.outputs) && d.outputs.length) return d.outputs;
     if (m.outFace === -1) return [];
     var volt = d.volt || 0;
     if (!volt) return [];
     var behavior = root.ENGINE && ENGINE.behavior(d.behavior);
-    var amps = behavior && behavior.outputAmps ? behavior.outputAmps(m, d) : d.amperage;
+    var amps = behavior && behavior.outputAmps ? behavior.outputAmps(m, d, state) : d.amperage;
     return [{ volt: volt, amps: amps == null ? 1 : amps, face: m.outFace == null ? null : String(m.outFace) }];
   }
 

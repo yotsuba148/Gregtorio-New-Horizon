@@ -7,7 +7,7 @@
   button.dataset.mode=mode.id;
   button.style.backgroundImage='url("modicons/multiblocks/voiding/standard'+(mode.id==='none'?'':'_pressed')+'.png")';
   button.firstChild.src='modicons/multiblocks/voiding/void_excess_'+mode.id+'.png';
-  button.dataset.tip='销毁模式：'+mode.text+'\n左键切换，右键反向切换';
+  button.dataset.tip=mode.text;
   button.setAttribute('aria-label','销毁模式：'+mode.text);
  }
  function mount(host,m,save){

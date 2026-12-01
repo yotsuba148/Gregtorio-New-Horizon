@@ -34,12 +34,7 @@
   if(!lookup.ingredientMatch)lookup.ingredientMatch=C.ingredientMatcher(alts);
   return lookup.ingredientMatch(key);
  }
- function usable(s){
-  if(!s||s.entityUid||!(s.n==null||s.n>0))return false;
-  if(rule(s.k).unbreakable)return true;
-  if(root.TINKER_TOOLS&&TINKER_TOOLS.isTool(s.k)){var info=TINKER_TOOLS.info(s);if(!info||info.broken)return false;}
-  return s.dur==null||s.dur>0;
- }
+ function usable(s){return !!s&&!s.entityUid&&(s.n==null||s.n>0);}
  function accepts(alts,s){
   if(!usable(s))return false;
   var lookup=compiled(alts),group=lookup.group;
@@ -54,13 +49,13 @@
   Object.keys(tools||{}).forEach(function(id,i){add(tools[id],{tool:id},0,i);});
   (storages[0]||[]).forEach(function(s,i){add(s,{box:0,slot:i},1,i);});
   storages.slice(1).forEach(function(a,b){a.forEach(function(s,i){add(s,{box:b+1,slot:i},2+b,i);});});
-  return entries.sort(function(a,b){var at=!!(rule(a.stack.k).containerTool&&type(a.stack.k)),bt=!!(rule(b.stack.k).containerTool&&type(b.stack.k));return a.rank-b.rank||Number(bt)-Number(at)||(at&&bt?((a.stack.dur==null?Infinity:a.stack.dur)-(b.stack.dur==null?Infinity:b.stack.dur)||0):0)||a.order-b.order;});
+  return entries.sort(function(a,b){var at=!!(rule(a.stack.k).containerTool&&type(a.stack.k)),bt=!!(rule(b.stack.k).containerTool&&type(b.stack.k));return a.rank-b.rank||Number(bt)-Number(at)||a.order-b.order;});
  }
  function select(alts,storages,tools){return ordered(storages,tools).find(function(e){return accepts(alts,e.stack);})||null;}
  function normalize(r){
   r.slots=r.slots.map(function(a){
    var list=a.filter(function(k){return !root.CONTENT_SCOPE||CONTENT_SCOPE.allowed(k);}),group=spec(list);
-   if(group)group.types.forEach(function(id){byType[id].keys.forEach(function(k){if(rule(k).containerTool&&(!root.CONTENT_SCOPE||CONTENT_SCOPE.allowed(k))&&list.indexOf(k)<0)list.push(k);});});
+   if(group)group.types.forEach(function(id){byType[id].keys.forEach(function(k){k=C.canonicalKey(k);if(rule(k).containerTool&&(!root.CONTENT_SCOPE||CONTENT_SCOPE.allowed(k))&&list.indexOf(k)<0)list.push(k);});});
    var key=JSON.stringify(list),existing=sharedSlots.get(key);
    if(existing)return existing;
    Object.freeze(list);

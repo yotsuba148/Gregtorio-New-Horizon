@@ -25,18 +25,19 @@
   FACTORY.positionWindow(m,popup,DEFS.of(m.k));
   var host=box.querySelector('.cargo-stock'),channel=m.cargoChannel,store=C.stock(opened.state,channel);
   var sig=JSON.stringify([channel,store]);if(host._cargoSignature===sig)return;host._cargoSignature=sig;
-  if(!store){UI_KIT.patch(host,'<div class="cargo-offline">输入频道名即可连接货箱</div>');return;}
-  var tank=store.tanks[0],title=tank?FLUID_PRESENTATION.name(tank.f):'空';
-  var items=store.slots.map(function(item,i){
-   var label=item?nameOf(item.k):'物品槽 '+(i+1);
-   return '<button type="button" class="line-storage-slot"'+ref({type:'cargoItem',channel:channel,index:i})+
-    ' aria-label="'+esc(label)+'" data-tip="'+esc(label)+'"'+(item?' data-lookup-key="'+esc(item.k)+'"':'')+'>'+
-    (item?iconHtml(item.k,28)+(item.n>1?'<b>'+item.n+'</b>':''):'<span>+</span>')+'</button>';
+  var tank=store?.tanks[0],title=tank?FLUID_PRESENTATION.name(tank.f):store?'空':'未连接';
+  var items=Array.from({length:C.slots},function(_,i){
+   var item=store?.slots[i],label=item?nameOf(item.k):'物品槽 '+(i+1);
+   var endpoint=store?ref({type:'cargoItem',channel:channel,index:i}):' disabled';
+   return '<button type="button" class="line-storage-slot"'+endpoint+' aria-label="'+esc(label)+'"'+
+    (item?' data-tip="'+esc(label)+'" data-lookup-key="'+esc(item.k)+'"':'')+'>'+
+    (item?iconHtml(item.k,28)+(item.n>1?'<b>'+item.n+'</b>':''):store?'<span>+</span>':'')+'</button>';
   }).join('');
   UI_KIT.patch(host,'<div class="cargo-contents"><div class="line-storage-grid" style="--storage-columns:5">'+items+
-   '</div><div class="cargo-tank"><button type="button" class="line-storage-slot"'+ref(fluidRef(m))+
-   ' aria-label="流体槽" data-tip="'+esc(title)+'">'+(tank?FLUID_PRESENTATION.html(tank.f,28):'≈')+
-   '</button><div><strong>'+esc(title)+'</strong><div class="cargo-volume">'+ (tank?tank.mb.toLocaleString():'0')+' / '+C.capacity.toLocaleString()+' mB</div></div></div></div>');
+   '</div><div class="cargo-tank"><button type="button" class="line-storage-slot"'+(store?ref(fluidRef(m)):' disabled')+
+   ' aria-label="流体槽"'+(tank?' data-tip="'+esc(title)+'"':'')+'>'+(tank?FLUID_PRESENTATION.html(tank.f,28):store?'≈':'')+
+   '</button><div class="cargo-tank-label"><strong'+(tank?' data-tip="'+esc(title)+'"':'')+'>'+esc(title)+'</strong><div class="cargo-volume">'+
+   (store?(tank?.mb||0).toLocaleString()+' / '+C.capacity.toLocaleString()+' mB':'')+'</div></div></div></div>');
  }
  function targets(r,S){
   if(!opened||opened.state!==S||r.type!=='bag'||!document.querySelector('#popup:not([hidden]) .shared-cargo-window'))return;

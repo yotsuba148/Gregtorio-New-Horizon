@@ -25,6 +25,7 @@
   /* 其他模组的玻璃：EnderIO 熔融石英按 HV 档 */
   tiers['EnderIO:blockFusedQuartz@0'] = 3;
   tiers['EnderIO:blockFusedQuartz@2'] = 3;
+  tiers['Botania:manaGlass@0'] = 4;
 
   /* GT 分档玻璃：sBlockGlass1 metas 0..5 -> 4,9,9,10,11,12 */
   tiers['gregtech:gt.blockglass1@0'] = 4;
@@ -57,13 +58,6 @@
         if (tier) ITEM_DESCRIPTIONS.set(key, '玻璃等级：' + GD.glassTierLabel(tier));
       });
     }
-    if (!ITEM_DESCRIPTIONS.register) return true;
-    ITEM_DESCRIPTIONS.register('glass-tier', function (stack) {
-      var key = stack && (stack.k || stack);
-      var tier = GD.glassTierOf(key);
-      if (!tier) return '';
-      return '玻璃等级：' + GD.glassTierLabel(tier);
-    });
     return true;
   }
   if (!registerTip() && typeof document !== 'undefined') {

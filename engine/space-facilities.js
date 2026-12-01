@@ -2,6 +2,20 @@
  'use strict';
  var keys={nasa:'GalacticraftCore:tile.rocketWorkbench@0',port:'GalacticraftCore:tile.fuelLoader@0'};
  var nasaRecipes=GD.craft.filter(function(r){return r.station==='nasa';});
+ var hidden=CONTENT.data.catalogReview.hidden,retiredRocketOutputs=new Set();
+ for(var rocket of SPACEFLIGHT_CONTENT.rockets){
+  for(var meta=1;meta<=rocket.maxMeta;meta++){var key=rocket.itemId+'@'+meta;hidden[key]=true;retiredRocketOutputs.add(key);}
+ }
+ SPACEFLIGHT_CONTENT.retiredRocketOutputs=retiredRocketOutputs;
+ GD.catalog=GD.catalog.filter(function(k){return CONTENT.catalogItem(k);});
+ function nasaRecipe(S){
+  var saved=SPACEFLIGHT.ensure(S).nasaRecipe,legacyTier=SPACEFLIGHT_CONTENT.legacyNasaRecipes[saved];
+  return nasaRecipes.find(function(r){return r.id===saved||legacyTier===r.rocketTier;})||nasaRecipes[0];
+ }
+ function migrateNasaRecipe(S){
+  var state=SPACEFLIGHT.ensure(S);
+  if(state.nasaRecipe)state.nasaRecipe=nasaRecipe(S).id;
+ }
  var schematicByTier=new Map(SPACEFLIGHT_CONTENT.schematics.map(function(s){return[s.tier,s];}));
  var dungeonByUnlock=new Map(SPACE_DESTINATIONS.list().flatMap(function(p){return (p.actions||[]).filter(function(a){return a.unlock;}).map(function(a){return[a.unlock,a];});}));
  MECHANISMS.registerStation(Object.assign({},MECHANISMS.stations.nasa,{maxSlots:Math.max.apply(null,nasaRecipes.map(function(r){return r.flags?.stationSlots||r.slots.length;}))}));
@@ -58,6 +72,6 @@
   SPACEFLIGHT.ports(S).forEach(function(m){if(!m.location||m.location.area!=='space')return;var g=generator(S,m);if(!g)return;if(ENGINE.generators.tick(g,t))changed=true;if(LOCAL_ENERGY.transfer(g,m))changed=true;});
   return changed;
  }
- root.SPACE_FACILITIES={keys:keys,nasaRecipes:nasaRecipes,nasaStatus:nasaStatus,ensure:ensure,generator:generator,accepts:accepts,prepare:prepare,endpoint:endpoint,deploy:deploy,remove:remove,migrate:migrate,tick:tick};
+ root.SPACE_FACILITIES={keys:keys,nasaRecipes:nasaRecipes,nasaRecipe:nasaRecipe,migrateNasaRecipe:migrateNasaRecipe,nasaStatus:nasaStatus,ensure:ensure,generator:generator,accepts:accepts,prepare:prepare,endpoint:endpoint,deploy:deploy,remove:remove,migrate:migrate,tick:tick};
  ITEM_TRANSFER.register('spaceFacility',endpoint);
 })(typeof window!=='undefined'?window:globalThis);

@@ -20,7 +20,6 @@
  }
  function stable(value){if(!value||typeof value!=='object')return value;if(Array.isArray(value))return value.map(stable);var out={};Object.keys(value).sort().forEach(function(k){out[k]=stable(value[k]);});return out;}
  function identity(s){var item=s&&C.item(s.k);if(!item)return null;var nbt=item.nbt&&SNBT.tryParse(item.nbt)||null;
-  if(s.tinker){nbt=TX.clone(nbt)||{};nbt.InfiTool=TX.clone(s.tinker);}
   if(s.electricCharge!=null){nbt=TX.clone(nbt)||{};nbt['GT.ItemCharge']=String(s.electricCharge);}
   else if(nbt&&nbt['GT.ItemCharge']!=null){nbt=TX.clone(nbt);nbt['GT.ItemCharge']=String(nbt['GT.ItemCharge']);}
   return{id:item.id,meta:s.equipmentDamage==null?item.meta:s.equipmentDamage,nbt:stable(nbt)};

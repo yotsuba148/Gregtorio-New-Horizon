@@ -1,9 +1,66 @@
 (function(root){
  'use strict';
- var TX=GTTransactions,plans=new WeakMap();
+ var TX=GTTransactions,plans=new WeakMap(),materialsByGroup=new WeakMap();
  function profile(m){return STRUCTURES.profile(m);}
  function groups(m){return (profile(m)||{}).upgrades||[];}
- function keys(group){var found=new Set();group.options.forEach(function(_,i){group.parts(i).forEach(function(p){found.add(CONTENT.canonicalKey(p.k));});});return Array.from(found);}
+ function materials(group){
+  var map=materialsByGroup.get(group);
+  if(!map){
+   map=new Map();
+   group.options.forEach(function(_,grade){
+    group.parts(grade).forEach(function(part,index){
+     var key=CONTENT.canonicalKey(part.k),old=map.get(key);
+     if(!old)map.set(key,{grade:grade,index:index});
+    });
+   });
+   materialsByGroup.set(group,map);
+  }
+  return map;
+ }
+ function keys(group){return Array.from(materials(group).keys());}
+ function materialGroup(m,key){
+  return groups(m).find(function(group){return !group.amounts&&materials(group).has(key);});
+ }
+ function slots(m,group){
+  var value=m.structure?.variant?.[group.field]||0;
+  var expected=group.parts(value,m),map=materials(group),actual=new Map();
+  for(var item of m.structure?.fixedParts||[]){
+   var match=map.get(item.k);
+   if(match)actual.set(match.index,item);
+  }
+  return expected.map(function(part,index){
+   var stack=actual.get(index)||null;
+   return {key:part.k,amount:part.n,stack:stack};
+  });
+ }
+ function slotChoice(m,group,index,key){
+  var selected=materials(group).get(key);
+  if(!selected||selected.index!==index||group.allows&&!group.allows(m,selected.grade))return null;
+  var part=group.parts(selected.grade,m)[index];
+  return part?{key:part.k,grade:selected.grade,capacity:part.n}:null;
+ }
+ function candidates(m,field,partKey){
+  var group=groups(m).find(function(g){return g.field===field;});
+  if(!group)return [];
+  if(group.amounts)return group.parts(1,m).map(function(part){return part.k;});
+  var map=materials(group),target=map.get(CONTENT.canonicalKey(partKey));
+  if(!target)return [];
+  return Array.from(map.keys()).filter(function(key){return !!slotChoice(m,group,target.index,key);});
+ }
+ function mismatchHints(m){
+  var hints=new Map();
+  for(var group of groups(m)){
+   if(group.amounts||group.parts(m.structure.variant[group.field]||0,m).length<2)continue;
+   var rows=slots(m,group);
+   var compatible=rows.find(function(row){return row.stack?.k===row.key;});
+   var mixed=rows.find(function(row){return row.stack&&row.stack.k!==row.key;});
+   if(compatible&&mixed){
+    var installed=GD.items[compatible.key]||compatible.key,required=GD.items[mixed.key]||mixed.key;
+    hints.set(mixed.key,installed+'需配'+required);
+   }
+  }
+  return hints;
+ }
  function addCounts(list){return STRUCTURE_CORE.counts(list);}
  function signature(m){var s=m.structure;return JSON.stringify([m.k,m.structureSize,s&&s.revision,s&&s.variant,s&&s.fixedParts,s&&s.ports.map(function(p){return [p.uid,p.face,p.k];}),s&&s.wallHoles,m.processingMode]);}
  function parts(m,group,value){return addCounts(TX.clone(group.parts(value,m)));}
@@ -65,6 +122,7 @@
  function endpoint(S,m,field,partKey){
   const group=groups(m).find(g=>g.field===field);
   if(!group||!MULTIBLOCKS.live(m))return null;
+  if(!group.amounts)return partEndpoint(S,m,group,partKey);
   function current(){
    const list=installed(m,field).parts;
    return (partKey?list.find(p=>p.k===partKey):list[0])||null;
@@ -116,11 +174,58 @@
    }
   };
  }
+ function partEndpoint(S,m,group,partKey){
+  var map=materials(group),target=map.get(CONTENT.canonicalKey(partKey));
+  if(!target||!group.parts(target.grade,m)[target.index])return null;
+  var index=target.index;
+  function current(){
+   return m.structure.fixedParts.find(function(p){return map.get(p.k)?.index===index;})||null;
+  }
+  function choice(stack){
+   if(TX.isInstance(stack))return null;
+   return slotChoice(m,group,index,CONTENT.canonicalKey(stack.k));
+  }
+  function set(stack){
+   var old=current();
+   if(old)m.structure.fixedParts=m.structure.fixedParts.filter(function(p){return p!==old;});
+   if(stack){
+    var key=CONTENT.canonicalKey(stack.k);
+    m.structure.fixedParts.push({k:key,n:stack.n});
+
+   }
+   MULTIBLOCKS.reconcileCasings(S,m);
+   changed(m,stack?'结构部件已放入':'结构部件已取出');
+  }
+  return {
+   id:JSON.stringify({type:'structureUpgrade',uid:m.uid,field:group.field,index:index}),
+   machine:m,get:current,set:set,locked:()=>false,
+   accepts:function(stack){return !!choice(stack);},
+   cap:function(stack){return choice(stack)?.capacity||0;},
+   transfer:function(from,n,commit){
+    var stack=from.get(),selected=choice(stack);
+    if(!selected)return {ok:false,code:'ITEM'};
+    var old=current(),same=old&&old.k===selected.key,prior=same?old.n:0;
+    var moved=Math.min(n,selected.capacity-prior),result;
+    if(moved<1)return {ok:false,code:'SLOTS'};
+    if(old&&!same){
+     result=COMMANDS.exchange(S,[{k:selected.key,n:moved}],[old],{drops:true,source:{endpoint:from,n:moved},commit:commit});
+     if(!result.ok)return result;
+    }else if(commit){
+     from.set(stack.n>moved?Object.assign({},stack,{n:stack.n-moved}):null);
+    }
+    if(commit){
+     m.structure.variant[group.field]=selected.grade;
+     set({k:selected.key,n:prior+moved});
+    }
+    return Object.assign({},result,{ok:true,k:selected.key,moved:moved,remaining:(stack.n||1)-moved});
+   }
+  };
+ }
  function coil(n,count){
   var grades=count==null?HEATING_COILS.grades:HEATING_COILS.grades.slice(0,count);
   return {field:'coil',label:'线圈',options:grades.map(function(g){return g.cn;}),
    parts:function(i){return [{k:(grades[i]||grades[0]).key,n:n}];}};
  }
  register('blastfurnace',[coil(16)]);register('pyrolyseoven',[coil(9,5)]);
- root.STRUCTURE_UPGRADES={endpoint:endpoint,groups:groups,keys:keys,installed:installed,preview:preview,commit:commit,changed:changed,register:register,signature:signature,coil:coil};
+ root.STRUCTURE_UPGRADES={endpoint:endpoint,groups:groups,keys:keys,slots:slots,candidates:candidates,mismatchHints:mismatchHints,materialGroup:materialGroup,installed:installed,preview:preview,commit:commit,changed:changed,register:register,signature:signature,coil:coil};
 })(typeof window!=='undefined'?window:globalThis);

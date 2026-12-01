@@ -2,7 +2,7 @@
  'use strict';if(!root.THAUMCRAFT)return;var T=THAUMCRAFT;
  function aspect(id){return GD.tcLabels&&GD.tcLabels.aspects[id]||id;}
  function research(id){return GD.tcLabels&&GD.tcLabels.research[id]||id;}
- var errors={THAUMOMETER:'需要实际持有魔导透镜',BOOK:'需要实际持有魔导手册',INK:'需要有墨水的笔与墨',PREREQUISITE:'前置研究未完成',RESOURCE:'研究点不足',INPUT:'库存原料不足',HIDDEN_RESEARCH:'尚未发现该研究线索',RESEARCH_EVENT:'此研究需要对应的事件',WAND_PROPERTY:'法杖属性无法读取',NODE:'节点不存在',TOOL:'原来的法杖已移出库存',DIMENSION:'需要前往节点所在维度',WAND_FULL:'法杖已充满',STAFF:'奥术工作台使用法杖或权杖',NO_ASPECTS:'没有已核实的扫描要素',ALREADY_SCANNED:'该物品已经扫描过',ASPECT_PARENTS:'先发现组成该物品要素的基础要素'};
+ var errors={THAUMOMETER:'需要魔导透镜',BOOK:'需要实际持有魔导手册',INK:'需要有墨水的笔与墨',PREREQUISITE:'前置研究未完成',RESOURCE:'研究点不足',INPUT:'库存原料不足',HIDDEN_RESEARCH:'尚未发现该研究线索',RESEARCH_EVENT:'此研究需要对应的事件',WAND_PROPERTY:'法杖属性无法读取',NODE:'节点不存在',TOOL:'原来的法杖已移出库存',DIMENSION:'需要前往节点所在维度',WAND_FULL:'法杖已充满',STAFF:'奥术工作台使用法杖或权杖',NO_ASPECTS:'没有可扫描的要素',ALREADY_SCANNED:'已扫描',ASPECT_PARENTS:'先发现基础要素：〔要素〕'};
  RESOURCE_UI.registerPanel('thaumcraft',function(host,m,S,save,ui){
   ui=ui||{};var page=ui.page||0,q=ui.q||'',tab=ui.tab||'scan',body=document.createElement('div'),toolbar=document.createElement('div'),points=document.createElement('p');
   function button(text,fn,data){var b=document.createElement('button');b.className='btn';b.textContent=text;if(data)Object.keys(data).forEach(function(k){b.dataset[k]=data[k];});b.onclick=fn;return b;}
@@ -14,7 +14,7 @@
   function render(){Object.assign(ui,{page:page,q:q,tab:tab});body.innerHTML='';var t=T.ensure(S),mechanisms=MECHANISMS.ensure(S);refresh();
    if(tab==='scan'){
     var list=COMMANDS.owned(S,function(k){return !!T.aspects(k)&&!t.scanned[CONTENT.baseKey(k)];}).filter(function(o){return !q||SEARCH_TEXT.matches(SEARCH_TEXT.index(GD.items[o.k]||'',null,o.k),q);});
-    list.slice(page*20,page*20+20).forEach(function(o){var gate=T.scanCheck(S,o.k),b=button('扫描 '+(GD.items[o.k]||o.k),function(){var r=T.scan(S,o.k);report(r,'扫描完成，'+Object.keys(r.gained||{}).map(function(id){return aspect(id)+' +'+r.gained[id];}).join('、'));},{tcScan:o.k});b.title=gate.ok?'扫描不消耗这件物品':(errors[gate.code]||gate.code)+(gate.missing?'：'+gate.missing.map(aspect).join('、'):'');body.appendChild(b);});pages(list.length);
+    list.slice(page*20,page*20+20).forEach(function(o){var gate=T.scanCheck(S,o.k),b=button('扫描 '+(GD.items[o.k]||o.k),function(){var r=T.scan(S,o.k);report(r,'扫描完成，'+Object.keys(r.gained||{}).map(function(id){return aspect(id)+' +'+r.gained[id];}).join('、'));},{tcScan:o.k});b.title=gate.ok?'扫描不消耗这件物品':(gate.code==='INPUT'?'缺少要扫描的物品':gate.code==='UNKNOWN_ASPECT'?'无法识别该要素':errors[gate.code]||gate.code)+(gate.missing?'：'+gate.missing.map(aspect).join('、'):'');body.appendChild(b);});pages(list.length);
     var hint=document.createElement('p');hint.className='dim';hint.textContent='首次扫描库存物品获得要素点。复合要素需先认识其组成要素。';body.appendChild(hint);
    }else if(tab==='research'){
     var list=Object.values(T.data.research).filter(function(d){return !d.isAutoUnlock&&!d.isStub&&!d.isVirtual&&(!d.isHidden&&!d.isLost||t.revealed[d.id])&&MECHANISMS.meets(S,{all:(d.parents||[]).concat(d.parentsHidden||[]).map(function(id){return'tc:'+id;})})&&(!q||SEARCH_TEXT.matches(SEARCH_TEXT.index(research(d.id)),q));});

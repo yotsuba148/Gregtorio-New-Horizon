@@ -19,7 +19,7 @@
         input.onblur=null;
         if(!cancel&&FARM_FIELDS.rename(S,field.id,input.value))save?.();
         button.textContent=field.name;
-        button.title=field.name+'（点击改名）';
+        button.dataset.tip='重命名';
         input.replaceWith(button);
         if(focus){
           button.focus({preventScroll:true});
@@ -45,7 +45,7 @@
         button.type='button';
         button.className='fx-tool'+(selected?' on':'');
         button.textContent=field.name;
-        button.title=selected?field.name+'（点击改名）':field.name;
+        if(selected)button.dataset.tip='重命名';
         button.dataset.farmField=field.id;
         button.setAttribute('aria-pressed',String(selected));
         button.onclick=()=>{
@@ -68,27 +68,17 @@
       strip.scrollLeft+=delta*(e.deltaMode===1?24:e.deltaMode===2?strip.clientWidth:1);
     },{passive:false});
     add.onclick=()=>{
-      const existing=host.querySelector('.gn-field-create');
-      if(existing){existing.querySelector('input').focus();return;}
       if(!ITEM_DRAG.returnHeld())return;
-      const form=document.createElement('form');
-      form.className='fx-board-create gn-field-create';
-      form.innerHTML='<input maxlength="48" aria-label="新田地名称"><button type="submit" class="fx-tool">创建</button><button type="button" class="fx-tool">取消</button>';
-      const input=form.querySelector('input');
+      const input=document.createElement('input');
+      input.maxLength=48;
+      input.setAttribute('aria-label','新田地名称');
       input.value=FARM_FIELDS.defaultName(S);
-      function close() {form.remove();add.focus({preventScroll:true});}
-      form.querySelector('button[type="button"]').onclick=close;
-      form.onkeydown=e=>{if(e.key==='Escape'&&!e.isComposing){e.stopPropagation();close();}};
-      form.onsubmit=e=>{
-        e.preventDefault();
+      UI_KIT.createForm(host,add,[input],()=>{
+        if(!ITEM_DRAG.returnHeld())return false;
         onSelect(FARM_FIELDS.create(S,input.value));
         save?.();
-        close();
         render();
-      };
-      host.append(form);
-      input.focus();
-      input.select();
+      });
     };
     render();
   }

@@ -93,6 +93,27 @@
     return moved;
   }
 
+  function returnCraft(c,n) {
+    var receipt=n.state.craftReceipt,cpu=AE_STATE.cpu(c.state,receipt.cpu),order=cpu?.order;
+    var flight=order?.status==='running'&&order.flights.find(function(f){
+      return f.id===receipt.token&&f.craftReceiver===n.id;
+    });
+    if(!flight){delete n.state.craftReceipt;return {handled:false,changed:true};}
+    if(n.entity.job||n.state.craftRequest||c.graph.component(cpu.node)!==c.graph.component(n.id))
+      return {handled:true,changed:false};
+    var changed=false;
+    for(var [slots,returned] of [[n.entity.ins,true],[n.entity.outs,false],[n.state.returns,false]]){
+      for(var i=0;i<slots.length;i++){
+        if(!slots[i])continue;
+        var r=R.item(slots[i]),count=Math.min(r.amount,ST.count(flight.pending,r));
+        if(!count)continue;
+        var result=c.orders.collect(cpu.id,receipt.token,itemSource(n.entity,slots,i),[R.amount(r,count)],returned);
+        if(result.moved?.length)changed=true;
+      }
+    }
+    return {handled:true,changed:changed};
+  }
+
   function returnFluids(c, n, arr, caps, keep) {
     var moved = false;
     arr.forEach(function(t, i) {
@@ -398,11 +419,15 @@
           }
         }
         if (n.role === 'assembler') {
-          if (returnItems(c, n, n.entity.outs)) changed = true;
-          if (returnItems(c, n, n.state.returns)) changed = true;
-          if (n.state.flushInputs && !n.state.craftRequest && !n.entity.job) {
-            if (returnItems(c, n, n.entity.ins)) changed = true;
-            if (!n.entity.ins.some(Boolean)) n.state.flushInputs = false;
+          var receipt=n.state.craftReceipt?returnCraft(c,n):null;
+          if(receipt?.changed)changed=true;
+          if(!receipt?.handled){
+            if (returnItems(c, n, n.entity.outs)) changed = true;
+            if (returnItems(c, n, n.state.returns)) changed = true;
+            if (n.state.flushInputs && !n.state.craftRequest && !n.entity.job) {
+              if (returnItems(c, n, n.entity.ins)) changed = true;
+              if (!n.entity.ins.some(Boolean)) n.state.flushInputs = false;
+            }
           }
         }
         if (n.role === 'port' && n.spec.itemOut && returnItems(c, n, n.port.items)) changed =

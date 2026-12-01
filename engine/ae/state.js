@@ -57,6 +57,7 @@
           var keptGrid = t.pattern && t.pattern.gridKeys;
       t.pattern = root.AE_PATTERNS.create(t.pattern);
       if (keptGrid && !t.pattern.gridKeys) t.pattern.gridKeys = keptGrid.slice();
+          if(t.returned)t.returned=R.merge(t.returned.map(R.normalize));
           R.integer(t.batches);
           R.integer(t.dispatched, true);
           R.integer(t.completed, true);
@@ -77,7 +78,8 @@
           f.pending = R.merge(f.pending.filter(Boolean).map(R.normalize));
           var task = j.tasks[f.task];
           counts[f.task]++;
-          if (!root.AE_STORAGE.remove(task.pattern.outputs, f.pending)) throw Error('Invalid AE pending output');
+          var expected=f.craftReceiver?R.merge(task.pattern.outputs.concat(task.returned||[])):task.pattern.outputs;
+          if (!root.AE_STORAGE.remove(expected, f.pending)) throw Error('Invalid AE pending output');
         });
         j.flights=j.flights.filter(function(f){return f.pending.length;});
         if(j.status==='running'&&j.flights.some(function(f){return !f.configurationDelivered;}))delete a.configurationSchema;

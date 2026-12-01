@@ -62,7 +62,9 @@
  function emptyStorage(S,m){
   if(looseContents(m,S).length||fluidContents(S,m.uid).length||m.job||m.eu>0||m.note||m.lockedFluid||m.lockFluid||m.voidOverflow||m.voidAll||m.fuelEnergyCredit)return false;
   if(Object.keys(m.covers||{}).length||Object.keys(m.stockLimits||{}).length)return false;
-  var d=DEFS.of(m.k);return(m.outFace==null||m.outFace===1)&&(m.autoFluids==null||m.autoFluids===!!d.defaultAutoFluids)&&!m.autoItems;
+  var d=DEFS.of(m.k),hook=d&&ENGINE.behavior(d.behavior);
+  if(hook?.hasPackedSettings?.(m))return false;
+  return(m.outFace==null||m.outFace===1)&&(m.autoFluids==null||m.autoFluids===!!d.defaultAutoFluids)&&!m.autoItems;
  }
  function batchContents(m){var items=[],j=m.job;if(j){var complete=j.progressTicks>=j.durationTicks&&!(m.status&&m.status.code==='COMPLETED_RESOURCE_BLOCKED');if(complete)items=GTTransactions.clone(j.outputs||[]);else{items=GTTransactions.clone(j.spentHardware||[]);var behavior=(DEFS.of(m.k)||{}).behavior,behaviorHook=root.ENGINE&&ENGINE.behaviors&&ENGINE.behaviors[behavior],usedFuel=(j.boilerPower!=null||(behaviorHook&&behaviorHook.consumesFuelDuringBatch))&&j.progressTicks>0,partialFermentation=j.recipe&&j.recipe.fermentation&&j.remainingValue<j.recipe.fermentation.value;if(!usedFuel&&!partialFermentation)items=items.concat(GTTransactions.clone(j.inputs||[]));}}return items;}
  function looseContents(m,S){return ITEM_STORES.items(S||{},'recover',m).map(GTTransactions.clone).concat(batchContents(m));}
@@ -96,7 +98,7 @@
  function detach(S,m){if(!isGrid(m)||!root.PIPE_CONNECTIONS)return;var board=m.location&&m.location.blueprintId,others=repo(S).machines.filter(function(v){return String(v.uid)!==String(m.uid)&&isGrid(v)&&(v.location&&v.location.blueprintId)===board;});
   (root.MULTIBLOCKS?MULTIBLOCKS.cells(m):[{x:m.x,y:m.y}]).forEach(function(c){if(others.some(function(v){return root.MULTIBLOCKS?MULTIBLOCKS.occupies(v,c.x,c.y):v.x===c.x&&v.y===c.y;}))return;PIPE_CONNECTIONS.detach(S,c.x+','+c.y,null,board);});
  }
- function active(m){return !m.location||!['packed','removed'].includes(m.location.kind);}
+ function active(m){return !m.location||!['packed','removed','warehouse'].includes(m.location.kind);}
  function fluidContents(S,uid){var m=get(S,uid);if(!m)return[];var list=[m].concat(repo(S).machines.filter(function(c){return c.location&&c.location.parentUid===m.uid;})),out=[];
   list.forEach(function(c){(c.structure&&c.structure.recoveryFluids||[]).forEach(function(t,index){if(t&&t.mb>0)out.push({uid:c.uid,field:'recoveryFluids',structure:true,index:index,f:t.f,mb:t.mb});});['tanksIn','tanksOut','tanksEnergy'].forEach(function(field){(c[field]||[]).forEach(function(t,index){if(t&&t.mb>0)out.push({uid:c.uid,field:field,index:index,f:t.f,mb:t.mb});});});Object.keys((DEFS.of(c.k)||{}).storedFluidFields||{}).forEach(function(field){if(c[field]>0)out.push({uid:c.uid,scalar:field,f:DEFS.of(c.k).storedFluidFields[field],mb:c[field]});});Object.keys(c.resourceBuffers||{}).forEach(function(k){if((k==='gc:rocket_fuel'||k.startsWith('essentia:'))&&c.resourceBuffers[k].amount>0)out.push({uid:c.uid,resource:k,amount:c.resourceBuffers[k].amount});});});return out;
  }

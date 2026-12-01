@@ -65,6 +65,7 @@
     out.priority = Number.isFinite(pr) ? Math.trunc(pr) : 0;
     if (p.slotKeys) out.slotKeys = p.slotKeys.slice();
     if (p.gridKeys) out.gridKeys = p.gridKeys.slice();
+    if (out.mode === 'crafting' && p.returnSlots) out.returnSlots = p.returnSlots.slice();
     if (p.clearedSlots) out.clearedSlots = p.clearedSlots.map(Number);
     return out;
   }
@@ -111,7 +112,7 @@
       var entry=pool.find(function(value) {return value.row.resource.kind==='item'&&value.row.resource.key===keys[cell]&&value.remaining>=value.perSlot;});
       if(!entry){missing=true;return {craftingSlot:cell};}
       entry.remaining-=entry.perSlot;
-      return Object.assign({},entry.row,{resource:R.amount(entry.row.resource,entry.perSlot),craftingSlot:cell});
+      return Object.assign({},entry.row,{resource:R.amount(entry.row.resource,entry.perSlot),craftingSlot:cell,returned:(p.returnSlots||[]).includes(cell)});
     });
     return {cells:cells,complete:!missing&&!pool.some(function(entry){return entry.remaining>0;})};
   }
@@ -393,7 +394,7 @@ return create({
       var viaGrid = root.AE_CRAFTING && root.AE_CRAFTING.recipeFor ? root.AE_CRAFTING.recipeFor(inputs) : null;
       if (viaGrid) outputs.unshift({ kind: 'item', key: CONTENT.canonicalKey(viaGrid.out), amount: viaGrid.n || 1 });
     }
-    var built = create({
+    var built = {
       id: options.id,
       /* 3x3 网格画布：只有工作台配方走这里 */
       mode: 'crafting',
@@ -402,7 +403,7 @@ return create({
       outputs: outputs,
       reusable: reusable,
       virtual: virtuals
-    });
+    };
     /* 九格位置单独存：slotKeys 是输入顺序，gridKeys 是 3×3 落在哪一格 */
     if (recipe.grid && recipe.grid.length === 9) {
       var byGrid = Array(9).fill(null);
@@ -411,7 +412,7 @@ return create({
       });
       built.gridKeys = byGrid;
     }
-    return built;
+    return create(built);
   }
   root.AE_PATTERNS = {
     create: create,

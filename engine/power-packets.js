@@ -113,20 +113,30 @@
     if (typeof process !== 'undefined' && process.env && process.env.PKT_DEBUG) console.log('[emit]', JSON.stringify({ v: generator.voltage, a: generator.amps, links: generator.links, cells: net.cells.size, cons: net.consumers.size }));
     var out = { sent: 0, amps: 0, delivered: [] };
     var amps = Math.max(0, generator.amps | 0);
+    var candidates = generator.links || [];
+    var reusable = null;
+    function canReceive(c, v) {return c.canAccept ? c.canAccept(v, 1) : true;}
     for (var a = 0; a < amps; a++) {
-      var found = null;
-      var candidates = (generator.links || []).slice();
-      for (var i = 0; i < candidates.length; i++) {
-        var r = route(net, candidates[i], generator.voltage, function (c, v) {
-          return c.canAccept ? c.canAccept(v, 1) : true;
-        });
-        if (r && (!found || r.loss < found.loss)) found = r;
+      var found = reusable;
+      if (!found || !canReceive(found.consumer, found.voltage)) {
+        found = null;
+        for (var i = 0; i < candidates.length; i++) {
+          var r = route(net, candidates[i], generator.voltage, canReceive);
+          if (r && (!found || r.loss < found.loss)) found = r;
+        }
       }
       if (!found) break;
       var consumer = found.consumer;
       var accepted = consumer.accept ? consumer.accept(found.voltage, 1) : 0;
       if (!accepted) break;
-      found.path.forEach(function (k) { var c = net.cells.get(k); if (c) c.used += accepted; });
+      // The runner only opts in when transfers can reduce, but cannot create, acceptance.
+      // Until a wire reaches its limit the search sees the same topology.
+      reusable = generator.reuseRoute && !hooks ? found : null;
+      for (var k of found.path) {
+        var cell = net.cells.get(k);
+        cell.used += accepted;
+        if (cell.used >= cell.amps) reusable = null;
+      }
       out.amps += accepted;
       out.sent += found.voltage * accepted;
       out.delivered.push({ key: consumer.key, voltage: found.voltage, amps: accepted, loss: found.loss });

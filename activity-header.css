@@ -1,0 +1,189 @@
+#app {
+  --game-top-height: 50px;
+}
+
+#top {
+  height: var(--game-top-height);
+  overflow: visible;
+}
+
+/* Peer panels share their layer. The queue raises its containing header. */
+#top[data-action-queue-open],
+#dropped-items,
+#trash-items,
+#msgs,
+#save-slots { z-index: 30001; }
+#top[data-action-queue-open] ~ #toast { z-index: 30002; }
+
+#top > .spacer { flex: 1 1 0; min-width: 0; }
+#era { white-space: nowrap; }
+
+#topslot {
+  position: relative;
+  flex: 0 1 288px;
+  min-width: 0;
+  height: 34px;
+}
+
+#action-queue-toggle {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 58px 10ch 14px;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 100%;
+  padding: 0 9px;
+  text-align: start;
+}
+
+#action-queue-toggle[hidden] { visibility: hidden; }
+.queue-current, .queue-label > span, .queue-label small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.queue-meter {
+  height: 5px;
+  border-radius: 6px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.queue-meter i {
+  display: block;
+  height: 100%;
+  background: var(--warn);
+}
+
+.queue-time, .queue-total, .queue-count, .queue-amount { font-variant-numeric: tabular-nums; }
+.queue-time { text-align: right; overflow: hidden; white-space: nowrap; }
+.queue-stopped .queue-time { color: var(--warn); }
+.queue-chevron { margin-left: -1px; }
+[aria-expanded="true"] > .queue-chevron { transform: rotate(180deg); }
+
+#action-queue-popover {
+  position: absolute;
+  inset: calc(50% + var(--game-top-height)/2 + 5px) 0 auto auto;
+  display: flex;
+  flex-direction: column;
+  width: min(356px, max(220px, calc(100cqw - 238px)));
+  max-height: min(390px, 58vh);
+  box-sizing: border-box;
+  padding: 9px;
+  gap: 5px;
+  border: 1px solid var(--ui-edge);
+  border-radius: 10px;
+  box-shadow: 0 12px 30px #0006;
+  background: var(--panel2);
+  color: var(--fg);
+}
+
+#action-queue-popover[hidden] { display: none; }
+.queue-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 3px 7px;
+}
+
+.queue-panel-title, .queue-summary {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+#action-queue-title { margin: 0; font-size: var(--ui-font-heading); }
+.queue-count, .queue-summary { color: var(--dim); }
+.queue-total { min-width: 9ch; text-align: right; }
+.queue-list {
+  list-style: none;
+  overflow: auto;
+  margin: 0;
+  padding: 0;
+}
+
+.queue-row {
+  height: 44px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 8.5ch auto;
+  align-items: center;
+  gap: 7px;
+  box-sizing: border-box;
+  padding: 0 5px 0 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+}
+
+.queue-row + .queue-row { margin-top: 3px; }
+.queue-current-row {
+  border-color: var(--btn-on-bd);
+  background: var(--btn-on-bg);
+}
+
+.queue-label { display: grid; min-width: 0; line-height: 1.2; }
+.queue-label small { color: var(--warn); font-size: var(--ui-font-support); }
+.queue-amount {
+  font-size: var(--ui-font-support);
+  color: var(--dim);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: right;
+}
+
+.queue-controls { display: flex; gap: 3px; }
+.queue-controls .queue-action {
+  display: grid;
+  place-items: center;
+  width: 27px;
+  min-width: 0;
+  height: 27px;
+  padding: 0;
+}
+
+.queue-action svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+#toast {
+  position: fixed;
+  top: calc((var(--game-top-height) - 32px) / 2);
+  left: 50%;
+  z-index: 49;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  max-width: min(560px, 90vw);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+#toast:empty { display: none; }
+
+@container topbar (max-width: 900px) {
+  #env { min-width: 0; max-width: 155px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+
+@container topbar (max-width: 710px) {
+  #env { display: none; }
+}
+
+@container topbar (max-width: 560px) {
+  #era { max-width: 16ch; overflow: hidden; text-overflow: ellipsis; }
+  #topslot { flex: 1 1 218px; }
+  #action-queue-toggle { grid-template-columns: minmax(0, 1fr) 34px 10ch 12px; gap: 4px; padding-inline: 6px; }
+}
+
+@container topbar (max-width: 470px) {
+  #era { display: none; }
+  #action-queue-popover { right: -62px; }
+}

@@ -9,7 +9,7 @@
  function pickup(S,ref,button){
   if(held(S))return{ok:false,code:'HOLDING'};
   var from=sourceRef(S,ref),e=T.endpoint(S,from),s=e&&e.get&&e.get();if(!s)return{ok:false,code:'EMPTY'};
-  var n=Math.min(T.count(s),TX.isInstance(s)?1:CORE.maxStack(s.k));if(button===2)n=Math.ceil(n/2);
+  var n=Math.min(T.count(s),TX.isInstance(s)?1:CORE.maxStack(s.k));if(button===2)n=e.rightPickup?e.rightPickup(s,n):Math.ceil(n/2);
   var old=S.itemCursor;S.itemCursor={stack:null,origin:from,pickedAt:Date.now(),sourceIdentity:T.identity(s),sourceConfiguration:e.snapshot&&e.snapshot()};
   var r=T.move(S,from,CURSOR,{n:n,swap:false});if(!r.ok)S.itemCursor=old;return r;
  }
@@ -18,7 +18,7 @@
   var e=T.endpoint(S,ref);if(!e)return{ok:false,code:'TARGET'};
   var t=e.get&&e.get(),r;
   if(!e.fluid&&!e.accepts(s)&&same(s,t))r=T.move(S,ref,CURSOR,{n:CORE.maxStack(s.k)-T.count(s),swap:false});
-  else r=T.move(S,CURSOR,ref,{n:options&&options.n!=null?options.n:button===2&&(!t||same(s,t)||e.fluid)?1:T.count(s)});
+  else r=T.move(S,CURSOR,ref,{n:options&&options.n!=null?options.n:button===2&&(!t||same(s,t)||e.fluid)?1:T.count(s),collect:options?.collect});
   if(r.ok&&r.swapped){S.itemCursor.origin=sourceRef(S,ref);S.itemCursor.sourceIdentity=T.identity(held(S));}
   clear(S);return r;
  }

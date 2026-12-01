@@ -1,16 +1,16 @@
- 
- 
- 
- 
- 
- 
- 
- 
- 
- 
- 
- 
- 
+/* Gregtorio:New Horizon —— 游戏逻辑
+ *
+ * 设计依据：D:\Games\MC\fangzhiNH\放置版设计\00_已定方案.md
+ *
+ * 术语（用户定，别搞混）：
+ *   合成     = crafting，工作台上用手搓的。即时、不占动作槽。kind='craft'
+ *   机器处理 = 放进机器里做的，**熔炉也算机器**。kind in ('gt','furnace','mod')
+ *   配方     = 两者统称
+ *
+ * 库存规则（用户定，见 §二之二）：
+ *   物品栏和箱子，手搓配方都能检索到；
+ *   机器只能访问本机缓存；手动操作与端口/管道/覆盖板提供显式物流连接。
+ */
 'use strict';
 
 const GD = window.GD;
@@ -29,10 +29,8 @@ const STACK = 64;
  */
 const TICK = GAME_TIME.TICK_MS / 1000;
 
-const EXPLORE_CYCLE = 60;      // 一次探索读条 1 分钟
 const EXPLORE_MAX = 16;        // 一次探索最多 16 个周期
 const SMELT_TIME = 10;         // 熔炉烧一个 10 秒（原版速度）
-// 工具的耐久和采集速度在 data/tools.js 里（由 工具\mktooldata.py 生成），这里不写死
 
 /* ---- 时间与天气 ----
  * 数值照抄原版「放置格雷-登月长路」v0.9.43 的 state.environment：
@@ -41,7 +39,7 @@ const SMELT_TIME = 10;         // 熔炉烧一个 10 秒（原版速度）
  *   天气只在主世界（下界、末地、暮色恒晴恒白天）；
  *   天气每次 90~239 秒，六成晴，其它季 30% 雨 10% 雷，冬季 40% 雪。
  * 原版还用它算太阳能/集水/风机效率，我们发电页还没做，先把 solar 备着。 */
-const ENV_DAY = 1200;
+const ENV_DAY = ENVIRONMENT.daySeconds;
 const ENV_WX_MIN = 90;
 const ENV_WX_VAR = 150;
 const ENV_YEAR_DAYS = 360;
@@ -62,11 +60,11 @@ function setDeveloperTiming(patch) {
   renderTop();save();
 }
 
- 
+// 矿脉四档权重：主:次:夹:零 = 4:4:2:1（用户定）
 const SLOT_W = { primary: 4, secondary: 4, between: 2, sporadic: 1 };
 const SLOT_CN = { primary: '主', secondary: '次', between: '夹', sporadic: '零' };
 
- 
+// 燃料（占位表，待用户定）。单位秒。
 const FUEL = {
   'minecraft:coal@0': 80,
   'minecraft:charcoal@0': 80,
@@ -82,8 +80,10 @@ const NAME = GD.items;
 const PIN = GD.pin;
 const CATALOG = new Set(GD.catalog);
 const CRAFT_BY_OUT = new Map();
+const CRAFT_BY_ID = new Map();
 for (let i = 0; i < GD.craft.length; i++) {
   const r = GD.craft[i];
+  CRAFT_BY_ID.set(r.id, r);
   r.ri = i;          // 工具配方要靠这个下标去查"这条用什么材质"
   if (!CRAFT_BY_OUT.has(r.out)) CRAFT_BY_OUT.set(r.out, []);
   CRAFT_BY_OUT.get(r.out).push(r);
@@ -134,31 +134,9 @@ if (typeof CORE !== 'undefined' && CORE.setHooks) {
 function toolType(k) { return TYPE_BY_KEY[CONTENT.baseKey(k)]; }
 function toolTypeName(id) {
   const t = TOOL_BY_ID[id];
-  return t ? t.cn : '工具';
+  return t?.cn || nameOf(PLAYER_TOOLS.accessories[id]?.key) || '工具';
 }
-/** 工具类型 id 的顺序（工具墙就按这个排） */
-function toolIds() { return TOOL_D.types.map(t => t.id); }
-
-/** 一件工具的材质、耐久上限、采集速度。mat 是这条配方用的材质（生成时算好的）。 */
-function toolSpec(k,mat){return PLAYER_TOOLS.spec(k,mat);}
-
-/** 新做出来的一件工具（带材质和耐久） */
-function isPermanentTool(k){return !!(GD.toolRules[CONTENT.baseKey(k)]||{}).unbreakable;}
-function newTool(k,mat){return PLAYER_TOOLS.create(k,mat);}
-
-/** 补上老存档里那种只存了 {k,dur} 的工具；也顺手把被 def 三元组写坏的实例修回来。
- *  "写坏"长这样：{k, mat:'铁', dur:'铁', dmax:'铁', spd:64} —— 上限和速度都是垃圾。 */
-function fixTool(t){return PLAYER_TOOLS.normalize(t);}
-
-/** 显示名：原版工具名里本来就带材质，GT 工具名是光杆的，把材质拼在前面 —— 燧石研钵 / 铁研钵 */
-function toolLabel(t) {
-  const base = nameOf(t.k);
-  const item=CONTENT.item(t.k);
-  if(item?.id==='gregtech:gt.metatool.01'&&item.nbt&&base!==nameOf(item.base))return base;
-  if (!t.mat || t.mat === '一次性') return base;
-  if (base.indexOf(t.mat) === 0) return base;
-  return t.mat + base;
-}
+function toolLabel(tool) { return nameOf(tool.k); }
 
 /* 按名称排序。用中文排序规则，浏览器内部就是拼音序。 */
 const byName = (a, b) => ITEM_ORDER.compare(a,b);
@@ -173,8 +151,8 @@ const S = {
   itemCursor: null,
   workbench: {schema:1,slots:Array(9).fill(null)},
   t: Date.now(),
-  inv: new Array(INV_SLOTS).fill(null),   // {k,n}，工具是 {k,n:1,dur,mat,dmax}
-  tools: {},                              // 工具墙：类型 id -> {k,n:1,dur,mat,dmax}
+  inv: new Array(INV_SLOTS).fill(null),   // {k,n}
+  tools: {},                              // 工具墙：类型 id -> {k,n}
   chests: [],                             // 箱子。一个个独立的 27 格容器，各装各的
   actionQueue: [], actionSequence:0, worldFlowVersion:1, veinSequence:0,
   act: null,                              // 当前动作（占全局槽）
@@ -212,9 +190,8 @@ function logMsg(kind, text) {
   save();
 }
 
-/** 底部那一条浮窗。跟收货提示共用一个盒子，坏消息用暖色。 */
 function msgTip(kind, text) {
-  UI_NOTICES.show('<b>'+esc(kind)+'</b><span>'+esc(text)+'</span>',{kind:'notice-message',duration:5600});
+  UI_NOTICES.show('<b>'+esc(kind)+'</b><span>'+esc(text)+'</span>',{kind:'notice-message'});
 }
 
 /** 格式化游戏内时刻，消息栏里每条前面那个时间戳 */
@@ -226,6 +203,7 @@ function msgTime(t) {
 }
 
 let saveFailure=null;
+let liveSaveReady=false;
 STATE_SCHEMA.register('page',['bench','history','defaultPlaythroughId','zoom','qfold','msgs','msgNew']);
 function currentSaveSnapshot() {
   WS.ensure(S);
@@ -245,21 +223,34 @@ function save(options) {
     return false;
   }
 }
-/* 把当前存档下载成文件，方便排查问题 */
+function hasLiveSaveForExport(id) {
+  return liveSaveReady && !loadFailure && id === SAVE_SESSION?.id;
+}
+
+function canExportSave(id) {
+  return hasLiveSaveForExport(id) || !!SAVE_SESSION?.hasSavedProgress(id);
+}
+
+function downloadSave(id) {
+  const raw = hasLiveSaveForExport(id) ? JSON.stringify(currentSaveSnapshot()) : SAVE_SESSION?.readForExport(id);
+  if (raw == null) return null;
+  const blob = new Blob([raw], {type: 'application/json'});
+  const a = document.createElement('a');
+  const href = URL.createObjectURL(blob);
+  a.href = href;
+  a.download = 'gregtorio-save-' + Date.now() + '.json';
+  try {
+    a.click();
+  } finally {
+    setTimeout(() => URL.revokeObjectURL(href), 2000);
+  }
+  return blob.size;
+}
+
 window.exportSave = function () {
   try {
-    const raw = loadFailure ? SAVE_SESSION?.read() : JSON.stringify(currentSaveSnapshot());
-    if (raw == null) return '当前存档为空';
-    const blob = new Blob([raw], {type: 'application/json'});
-    const a = document.createElement('a');
-    const href=URL.createObjectURL(blob);
-    a.href = href;
-    a.download = 'gregtorio-save-' + Date.now() + '.json';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(href), 2000);
-    return '已导出 ' + blob.size + ' 字节';
+    const size = downloadSave(SAVE_SESSION?.id);
+    return size == null ? '当前存档为空' : '已导出 ' + size + ' 字节';
   } catch (e) {
     return '导出失败：' + (e && e.message || e);
   }
@@ -371,9 +362,9 @@ function invLeft(k) {
 function invFull() { return S.inv.every(c => c); }
 
 function invAdd(k, n) {
-  if (isTool(k)) {          // 工具不叠堆：每件都是独立的一件，耐久各算各的
+  if (isTool(k)) {          // 工具不叠堆
     let left = n;
-    for (; left > 0; left--) if (!invAddTool(newTool(k, null))) break;
+    for (; left > 0; left--) if (!invAddTool(PLAYER_TOOLS.create(k))) break;
     return left;
   }
   return slotAdd(S.inv, k, n);
@@ -413,7 +404,7 @@ function gain(k, n, opt) {
   return gainInv(k, n, opt);
 }
 
-/** 屏幕正下方的小提示：收进来的东西都报一声。
+/** 收进来的东西都报一声。
  *  同一个物品短时间内连着来，就合并成一条累加数字，不然挖矿会刷屏。
  *  "物品栏"和"仓库"分开记，两边的数量都写清楚。 */
 function gainTip(k, nInv, nChest, nDrop=0) {
@@ -421,7 +412,7 @@ function gainTip(k, nInv, nChest, nDrop=0) {
   const old=Array.from($('#toast').children).find(n=>n.dataset.noticeKey==='gain:'+k);
   const inv=+(old?.dataset.i||0)+addInv,chest=+(old?.dataset.c||0)+addChest,drop=+(old?.dataset.d||0)+nDrop;
   const where=[inv&&'物品栏 ×'+inv,chest&&'仓库 ×'+chest,drop&&'掉落物 ×'+drop].filter(Boolean).join('，');
-  const node=UI_NOTICES.show(iconHtml(k,16)+'<span>+'+(inv+chest+drop)+' '+esc(nameOf(k))+'（'+where+'）</span>',{key:'gain:'+k,duration:5200});
+  const node=UI_NOTICES.show(iconHtml(k,16)+'<span>+'+(inv+chest+drop)+' '+esc(nameOf(k))+'（'+where+'）</span>',{key:'gain:'+k});
   if(node){node.dataset.i=inv;node.dataset.c=chest;node.dataset.d=drop;}
 }
 
@@ -458,17 +449,12 @@ function startAct(a) {
   markDynamic();
 }
 
-function cancelAct() {
-  if(S.act)ACTION_QUEUE.cancel(S,S.act.queueId);
-  markDynamic();save();
-}
-
 function actName(a) {
   if (!a) return '';
   if (a.type === 'gather') return (ACTIVITIES.definitions[a.src] || {}).name || '世界动作';
   if (a.type === 'explore') return '探索矿脉，'+dimName(a.dim||'overworld');
   if (a.type === 'mine') return '采掘 ' + a.veinName;
-  if(a.type==='riverwash')return '河岸洗矿';
+  if(a.type==='riverwash')return '洗矿';
   return '?';
 }
 
@@ -508,15 +494,8 @@ function furTick(f,state){FURNACES.tick(f,state);}
 /* ============================ 合成/* ============================ 合成 ============================ */
 
 
- 
- 
-function findTool(typeIds){return PLAYER_TOOLS.find(S,typeIds);}
-
 /** 身上（工具墙）挂着的这类工具，用来算采集速度：挑最快的那个 */
-function bestTool(typeIds){return PLAYER_TOOLS.best(S,typeIds);}
 
-/** 扣 1 点耐久。坏了就从格子里拿走，记一条消息。 */
-function wearTool(p){const r=PLAYER_TOOLS.wear(S,p);if(r&&r.broken&&!TINKER_TOOLS.isTool(r.item.k))logMsg('工具',toolLabel(r.item)+' 用坏了。');markInv();}
 
 const craftIngredientCache=new WeakMap();
 function craftIngredientKeys(slot){let keys=craftIngredientCache.get(slot);if(keys)return keys;const set=new Set();slot.forEach(k=>{set.add(CONTENT.canonicalKey(k));const item=CONTENT.rawItems[k]||CONTENT.item(k);if(item?.meta===32767)(CONTENT.byRawId[item.id]||[]).forEach(actual=>{if(CONTENT.matches(k,actual))set.add(CONTENT.canonicalKey(actual));});});keys=[...set];craftIngredientCache.set(slot,keys);return keys;}
@@ -573,14 +552,14 @@ function recipeNeed(r) {
   for (let i = 0; i < r.slots.length; i++) {
     const p = pickAlt(r.slots[i], r.out + '|' + i);
     if (!p) return null;
-    if (p.tool) continue;          // 工具不消耗，只掉耐久
+    if (p.tool) continue;          // 该配方槽使用可重复的工具
     need[p.k] = (need[p.k] || 0) + 1;
   }
   return need;
 }
 
-function craftedStack(k,n) { return isTool(k)?Object.assign(newTool(k,null),{n}):{k,n}; }
-const CRAFTER=new CraftingProcessor(CONTENT,{isTool:isTool,toolType:toolType,craftWear:k=>(GD.toolRules[CONTENT.baseKey(k)]||{}).craftWear??1,createStack:craftedStack});
+function craftedStack(k,n) { return {k,n}; }
+const CRAFTER=new CraftingProcessor(CONTENT,{isTool:isTool,toolType:toolType,createStack:craftedStack});
 function craftingStorages(){return [S.inv,MANUAL_WORKBENCH.ensure(S).slots];}
 function orderedCraftStock(stock=craftInventorySnapshot()){return stock.orderedTools??=CRAFT_TOOLS.ordered(stock.storages,stock.tools);}
 function craftHave(k){return CORE.count(S.inv,k)+Object.values(S.tools).reduce((n,s)=>n+(s&&CONTENT.canonicalKey(s.k)===CONTENT.canonicalKey(k)?s.n??1:0),0);}
@@ -653,25 +632,17 @@ function storeToolToChest(t) {
   return false;
 }
 
-/** 挂一件工具到它的类型槽位上。同类已经挂着的那件先换下来：
- *  先物品栏，再仓库；两处都没地方就整件事不做，
- *  免得把原来那件弄丢。 */
 function mountTool(inst) {
-  if (!inst || !isTool(inst.k)) return false;
-  const id = toolType(inst.k);
-  if (!id) return false;
-  const old = S.tools[id] || null;
-  if (old === inst) return false;           // 已经挂着了
-  const at = S.inv.indexOf(inst);
-  if (at >= 0) S.inv[at] = null;            // 先让开位置，换下来的才有地方落
-  if (old) {
-    if (!COMMANDS.withdraw(S,[old],0).ok) {
-      if (at >= 0) S.inv[at] = inst;        // 换不下来，原样放回去
-      msgTip('仓库和物品栏都满了，这件换不下来。', 'warn');
-      return false;
-    }
+  if (!inst) return false;
+  const slot = WORLD_PANELS.equipmentSlot(inst.k);
+  const index = S.inv.indexOf(inst);
+  if (!slot || index < 0) return false;
+  const result = ITEM_TRANSFER.move(S,{type:'bag',index},{type:'tool',slot},{n:1});
+  if (!result.ok) {
+    if (S.tools[slot]) toastAt(null,'请先卸下当前工具');
+    return false;
   }
-  S.tools[id] = fixTool(inst);
+  PLAYER_TOOLS.normalize(S.tools[slot]);
   toastAt(null,'已装备 '+nameOf(inst.k));
   markInv(); save();
   return true;
@@ -746,9 +717,6 @@ function listItems() {
   return terms.length?keys.filter(k=>matches(k,terms)):keys;
 }
 
-// 搜不到的时候，兜底告诉玩家这东西为什么不在合成图鉴里
-function fallbackItems(){return [];}
-
 /* ============================ 渲染 ============================ */
 
 function markDynamic() { dirty.dyn = true; dirty.slot = true; }
@@ -789,20 +757,50 @@ function renderMsgs() {
   }
 }
 
-function bar(pct, attr) {
-  return '<span class="bar"' + (attr ? ' ' + attr : '') + '><i style="width:' +
-    Math.max(0, Math.min(100, pct * 100)).toFixed(2) + '%"></i></span>';
-}
-
 /* --- 图标 ---
  * 全部图标打包在 icons.png 里，一格 16×16。用背景位移取图。
  * icons.js 里没有的物品（少数模组的方块）就只显示名字。 */
 const SHEET = GD.iconSheet || { size: 32, cols: 64, rows: 24 };
 function standaloneIconHtml(url,s){return '<img class="ic" src="'+esc(url)+'" alt="" style="width:'+s+'px;height:'+s+'px;object-fit:contain;background-image:none;image-rendering:pixelated">';}
 function atlasIconHtml(p,s,sheet,url){const padded=GD.paddedIconSheets&&GD.paddedIconSheets[url||'icons.png'],ratio=padded?(padded.size+2*padded.padding)/padded.size:1,inset=padded?padded.padding*s/padded.size:0;return '<i class="ic" style="width:'+s+'px;height:'+s+'px;background-image:url('+esc(padded?padded.url:url||'icons.png')+');background-size:'+(sheet.cols*s*ratio)+'px '+(sheet.rows*s*ratio)+'px;background-position:'+(-p[0]*s*ratio-inset)+'px '+(-p[1]*s*ratio-inset)+'px"></i>';}
+const WILDCARD_ICONS = new Map();
+let wildcardIconItemRevision = -1;
+let wildcardIconScopeVersion = -1;
+function wildcardIcon(item, size) {
+  if (wildcardIconItemRevision !== CONTENT.itemRevision || wildcardIconScopeVersion !== CONTENT_SCOPE.version) {
+    WILDCARD_ICONS.clear();
+    wildcardIconItemRevision = CONTENT.itemRevision;
+    wildcardIconScopeVersion = CONTENT_SCOPE.version;
+  }
+  const cached = WILDCARD_ICONS.get(item.k);
+  if (cached) return cached;
+
+  // A wildcard's icon is illustrative. The original key still identifies the ingredient.
+  const label = nameOf(item.k).replace(/（数据值32767）$/, '');
+  let named = null, fallback = null, hasDifferentName = false;
+  for (const key of CONTENT.byRawId[item.id] || []) {
+    const candidate = CONTENT.item(key);
+    if (!candidate || candidate.meta === 32767 || !CONTENT_SCOPE.allowed(candidate.k) ||
+        !CONTENT.matches(item.k, candidate.k)) continue;
+    if (nameOf(candidate.k) === label) {
+      if (!named && baseIconHtml(candidate.k, size)) named = candidate.k;
+    } else {
+      hasDifferentName = true;
+      if (!fallback && !named && baseIconHtml(candidate.k, size)) fallback = candidate.k;
+    }
+    if (named && hasDifferentName) break;
+  }
+  // Imported wildcard sprites can already depict a different named variant.
+  const selection = { key: named || fallback, preferVariant: !!named && hasDifferentName };
+  WILDCARD_ICONS.set(item.k, selection);
+  return selection;
+}
 function baseIconHtml(k, size) {
   k=CONTENT.canonicalKey(k);
-  const base=CONTENT.baseKey(k),s=size||16,iso=window.FRONT_FACES?.isometric(k);
+  const item=CONTENT.item(k),s=size||16;
+  const wildcard=item?.meta===32767?wildcardIcon(item,s):null;
+  if(wildcard?.preferVariant)return baseIconHtml(wildcard.key,s);
+  const base=item?item.base:CONTENT.baseKey(k),iso=window.FRONT_FACES?.isometric(k);
   const face=window.FRONT_FACES&&FRONT_FACES.get(k);if(face)return standaloneIconHtml(face,s);
   const native=window.GT_PRESENTATION&&GT_PRESENTATION.active&&GT_PRESENTATION.icons(k);
   if(iso&&native?.exact&&!native.unresolved)return native.standalone?standaloneIconHtml(native.url,s):atlasIconHtml([native.x,native.y],s,native,native.url);
@@ -817,9 +815,7 @@ function baseIconHtml(k, size) {
   if(GD.modIcons&&GD.modIcons[base])return standaloneIconHtml(GD.modIcons[base],s);
   if(GD.icons&&GD.icons[base])return atlasIconHtml(GD.icons[base],s,SHEET);
   if(native&&!native.unresolved)return native.standalone?standaloneIconHtml(native.url,s):atlasIconHtml([native.x,native.y],s,native,native.url);
-  // Wildcard recipe ingredients display one actual matching item, not a blank/missing texture.
-  const item=CONTENT.item(k);
-  if(item&&item.meta===32767){const actual=(CONTENT.byRawId[item.id]||[]).find(key=>CONTENT.item(key).meta!==32767&&CONTENT_SCOPE.allowed(key));if(actual)return baseIconHtml(actual,s);}
+  if(wildcard?.key)return baseIconHtml(wildcard.key,s);
   return '';
 }
 function iconHtml(k,size){k=CONTENT.canonicalKey(k);const icon=baseIconHtml(k,size).replace(/^<([a-z]+)/i,'<$1 data-lookup-key="'+esc(k)+'"');return /^gregtech:gt\.blockores@/.test(k)?'<span class="ore-icon" data-lookup-key="'+esc(k)+'" style="width:'+(size||16)+'px;height:'+(size||16)+'px">'+icon+'</span>':icon;}
@@ -856,11 +852,13 @@ function fmtCount(n) {
  * extra 是距离上一次模拟结算过去的时间，rAF 用它做插值，看着才连续。 */
 function queueTime(s){return fmtTime(Math.ceil(Math.max(0,s))).padStart(8,'\u2007');}
 function queueNumber(n){return String(Math.max(0,Math.floor(n||0))).padStart(5,'\u2007');}
+const ACTION_BLOCK_REASONS={SUPPLIES:'库存需要一份熟食',LOCATION:'先探索发现可挑战地点',DIMENSION:'先开通该维度的传送门',HARVEST_LEVEL:'需要在工具栏装备挖掘等级足够的镐',TOOL:'缺少可用工具',OUTPUT:'物品栏和仓库已满',DONE:'已经击败过，本次只能打一次',RESEARCH:'尚未完成所需研究',CONTAINER:'需要可用的空容器',LIMIT:'已发现数量达到16个上限，先处理或放弃已有地点',INPUT:'缺少本动作需要的原料',BUFFER:'产物槽已满，先取走产物',GROWTH:'树木还在生长',RESIN:'等待树脂恢复'};
+function actBlockedReason(a){return ACTION_BLOCK_REASONS[a.blocked]||'条件未满足';}
 function actFrac(a, extra) {
   extra = extra || 0;
   if (!a) return { pct: 0, txt: '', txtS: '' };
-  if(a.blocked){const reason={SUPPLIES:'库存需要一份熟食',LOCATION:'先探索发现可挑战地点',DIMENSION:'先开通该维度的传送门',HARVEST_LEVEL:'需要可用且挖掘等级足够的镐；可先采石积累熟练度或修理工具',TOOL:'缺少可用工具',OUTPUT:'物品栏和仓库已满',DONE:'已经击败过，本次只能打一次',RESEARCH:'尚未完成所需研究',CONTAINER:'需要可用的空容器',LIMIT:'已发现数量达到16个上限，先处理或放弃已有地点',INPUT:'缺少本动作需要的原料',BUFFER:'产物槽已满，先取走产物',GROWTH:'树木还在生长',RESIN:'等待树脂恢复'}[a.blocked]||'条件未满足';return{pct:0,txt:'已暂停，'+reason,txtS:'已暂停'};}
-  if(a.type==='riverwash'){return {pct:a.repeat?0:Math.min(1,a.done/Math.max(1,a.target)),txt:(a.repeat?'持续洗矿':'河岸洗矿')+'，已清洗 '+queueNumber(a.done)+' 件',txtS:'洗矿 '+queueNumber(a.done)+' 件'};}
+  if(a.blocked)return{pct:0,txt:'已暂停，'+actBlockedReason(a),txtS:'已暂停'};
+  if(a.type==='riverwash'){return {pct:Math.min(1,a.done/Math.max(1,a.target)),txt:'洗矿，已清洗 '+queueNumber(a.done)+' 件',txtS:'洗矿 '+queueNumber(a.done)+' 件'};}
   if (a.type === 'gather') {
     const s = ACTIVITIES.definitions[a.src];
     if(!s)return {pct:0,txt:'动作定义不存在',txtS:''};
@@ -874,7 +872,7 @@ function actFrac(a, extra) {
     };
   }
   if (a.type === 'explore') {
-    const t = secs(EXPLORE_CYCLE);
+    const t = WORLD_SIMULATION.surveyPeriod(S);
     const p = Math.min(a.prog + extra, t);
     return {
       pct: (a.done + p / t) / a.cycles,
@@ -912,7 +910,7 @@ function env(dim,visual) {
   const e = visual?visualEnvironment():S.env;
   const outdoor = (dim || S.ui.dim) === 'overworld';
   const t = e.elapsed % ENV_DAY;
-  const day = outdoor ? t < ENV_DAY / 2 : true;
+  const day = outdoor ? ENVIRONMENT.daylight(e.elapsed) : true;
   const weather = outdoor ? e.weather : 'clear';
   const solar = !day ? 0
     : weather === 'clear' ? 1
@@ -1022,8 +1020,8 @@ function renderEnv() {
   const e = env('overworld',true);
   const txt = (e.day ? '☀ ' : '☾ ') + clockText(e) + '，' + WEATHER_CN[e.weather] + '，第'+e.dayNo+'天，'+e.year+'年'+e.month+'月'+e.date+'日，'+e.season+'季';
   if (el.textContent !== txt) el.textContent = txt;
-  el.title = '第 ' + e.dayNo + ' 天，' + e.year + '年' + e.month + '月' + e.date + '日，' +
-    e.season + '季，太阳能 ' + Math.round(e.solar * 100) + '%';
+  const tip = '太阳能 ' + Math.round(e.solar * 100) + '%';
+  if(el.dataset.tip!==tip)el.dataset.tip=tip;
 }
 
 /** 时钟 + 背景，一起刷新。切页、切维度、走时间都要过一遍。
@@ -1058,8 +1056,7 @@ function questText(s) {
 function qChip(k,n,withName,actualCount,options={}) {
   const label=options.label||nameOf(k),frozen=options.done||options.optional;
   const got=frozen?null:Math.min(actualCount??questHave(k),n),ok=options.done||!frozen&&got>=n;
-  const note=options.done?'已完成':options.optional?'':got+'/'+n;
-  return '<button type="button" class="qchip '+(options.optional?'reference':options.done?'completed':ok?'ok':'no')+'" data-quest-item="'+esc(k)+'" title="'+esc(label+' ×'+n+(note?'，'+note:'')+'，左键配方 / 右键用途')+'">'+iconHtml(k,16)+(withName?'<em>'+esc(label)+'</em>':'')+'<b>'+(frozen?'×'+n:got+'/'+n)+'</b></button>';
+  return '<button type="button" class="qchip '+(options.optional?'reference':options.done?'completed':ok?'ok':'no')+'" data-quest-item="'+esc(k)+'" data-tip="左键查配方，右键查用途">'+iconHtml(k,16)+(withName?'<em>'+esc(label)+'</em>':'')+'<b>'+(frozen?'×'+n:got+'/'+n)+'</b></button>';
 }
 function questRequirementsHtml(q,withName,optional=false){
   const groups=QUESTS.groups(q,optional),r=QUESTS.rule(q),done=!!S.quests[q.id];let h=groups.length>1&&!optional&&r.taskLogic==='OR'?'<small class="quest-route-note">满足以下任一组即可</small>':'';
@@ -1069,7 +1066,7 @@ function questRequirementsHtml(q,withName,optional=false){
 }
 function questPrerequisitesHtml(q){
   const rule=QUESTS.rule(q);if(!rule.pre.length)return '';
-  return '<section class="quest-prerequisites"><h4>前置任务 <span>'+ (rule.preLogic==='XOR'?'二选一，另一条路线将关闭':rule.preLogic==='OR'?'完成任意一个':'全部完成')+'</span></h4>'+rule.pre.map(id=>{const pre=questIndex().get(id),met=!!S.qever[id];return '<button type="button" class="quest-pre '+(met?'met':'')+'" data-quest-jump="'+id+'"'+(pre?'':' disabled')+' title="'+esc(pre?'跳转到 '+pre.name:'')+'"><span class="quest-pre-mark" aria-label="'+(met?'已满足':'未完成')+'">'+(met?'✓':'○')+'</span><span><strong>'+esc(pre?pre.name:'任务 '+id)+'</strong><small>'+esc(pre?pre.chapcn||pre.chap:'')+'</small></span><span aria-hidden="true">↗</span></button>';}).join('')+'</section>';
+  return '<section class="quest-prerequisites"><h4>前置任务 <span>'+ (rule.preLogic==='XOR'?'二选一，另一条路线将关闭':rule.preLogic==='OR'?'完成任意一个':'全部完成')+'</span></h4>'+rule.pre.map(id=>{const pre=questIndex().get(id),met=!!S.qever[id];return '<button type="button" class="quest-pre '+(met?'met':'')+'" data-quest-jump="'+id+'"'+(pre?'':' disabled')+'><span class="quest-pre-mark" aria-label="'+(met?'已满足':'未完成')+'">'+(met?'✓':'○')+'</span><span><strong>'+esc(pre?pre.name:'任务 '+id)+'</strong><small>'+esc(pre?pre.chapcn||pre.chap:'')+'</small></span><span aria-hidden="true">↗</span></button>';}).join('')+'</section>';
 }
 function jumpQuest(id, details=true){
   const q=questIndex().get(id);
@@ -1098,7 +1095,7 @@ function questIndex() {
   return QUEST_BY_ID;
 }
 
-/** 任务按章节分组，章节按原版顺序排。返回 [[章节键, {cn, i, list}], ...]。 */
+/** 任务按章节分组，章节按任务书顺序排。返回 [[章节键, {cn, i, list}], ...]。 */
 function questChaps() {
   const g = new Map();
   for (const q of GD.quests) {
@@ -1151,7 +1148,7 @@ const questIconKeys=new WeakMap();
 function questIcon(q,size){
   if(!questIconKeys.has(q)) {
     const p=QUESTS.groups(q).find(group=>group.items?.length)?.items[0];
-    questIconKeys.set(q,p?.k||null);
+    questIconKeys.set(q,q.icon||p?.k||null);
   }
   const key=questIconKeys.get(q);
   return key?iconOrText(key,size):UI_KIT.glyph('book',size);
@@ -1172,7 +1169,7 @@ function renderQuestMarkers(){
   for(const side of ['above','below']){
     const pins=groups[side], direction=side==='above'?'上方':'下方', arrow=side==='above'?'↑':'↓';
     if(!pins.length)continue;
-    const label=pins.length===1?'跳到 '+questIndex().get(pins[0].id).name:direction+'还有 '+pins.length+' 条';
+    const label=pins.length===1?'跳到 '+questIndex().get(pins[0].id).name:direction+'还有 '+pins.length+' 条任务';
     html+='<button type="button" class="quest-edge-pin '+side+'" data-quest-edge="'+side+'" data-ui-key="'+side+'" aria-expanded="'+(questMarkerSide===side)+'" aria-label="'+esc(label)+'" title="'+esc(label)+'">'+
       (pins.length===1?questIcon(questIndex().get(pins[0].id),18)+'<small>'+arrow+'</small>':arrow+pins.length)+'</button>';
     if(questMarkerSide===side && pins.length>1){
@@ -1198,9 +1195,11 @@ function renderQuestsBody(overview) {
   const byId=questIndex(),cs=questChaps(),cur=qChapNow(cs),list=$('#questlist'),keepY=list.scrollTop;
   questOverview=overview;
   const tipId=qtipFor?+qtipFor.dataset.quest:null,tipVisible=!$('#qtip').hidden;
-  let nav='',progressNav='',topicNav='';const progressChapters=new Set(['AndSoItBegins','Tier0StoneAge','Tier05Steam','Tier1LV','Tier2MV','Tier3HV','SpaceRace']);for(const [key,g] of cs){const stats=overview.chapters[key],complete=stats.done===stats.total,pending=stats.pending>0;
-    nav='<button type="button" class="qchap'+(key===cur?' on':'')+(complete?' complete':pending?' pending':'')+'" data-qchap="'+esc(key)+'" title="'+esc(g.cn+'，'+stats.done+'/'+stats.total+(complete?'，全部完成':pending?'，'+stats.pending+' 个待确认':''))+'" aria-pressed="'+(key===cur)+'">'+esc(chapShort(g.cn))+'<span class="cc">'+stats.done+'/'+stats.total+'</span><span class="qchap-mark" aria-label="'+(complete?'全部完成':pending?'待确认':'尚未完成')+'">'+(complete?'✓':pending?'!':'')+'</span></button>';
-  if(progressChapters.has(key))progressNav+=nav;else topicNav+=nav;}patchQuestHtml($('#questchaps'),'<div class="quest-chapter-grid">'+progressNav+'</div><div class="quest-chapter-grid quest-topic-grid">'+topicNav+'</div>');
+  const nav=cs.map(([key,g])=>{
+    const stats=overview.chapters[key],complete=stats.done===stats.total,pending=stats.pending>0;
+    return '<button type="button" class="qchap'+(key===cur?' on':'')+(complete?' complete':pending?' pending':'')+'" data-qchap="'+esc(key)+'" title="'+esc(g.cn+(pending?'，'+stats.pending+' 个待确认':''))+'" aria-pressed="'+(key===cur)+'">'+esc(chapShort(g.cn))+'<span class="cc">'+stats.done+'/'+stats.total+'</span><span class="qchap-mark" aria-label="'+(complete?'全部完成':pending?'待确认':'尚未完成')+'">'+(complete?'✓':pending?'!':'')+'</span></button>';
+  }).join('');
+  patchQuestHtml($('#questchaps'),'<div class="quest-chapter-grid">'+nav+'</div>');
   const chapter=cs.find(x=>x[0]===cur);
   questGraph=chapter?QUEST_TREE.layout(cur,chapter[1].list):null;
   patchQuestHtml(list,questGraph?QUEST_TREE.html(questGraph,byId,overview.states,S.ui.qtarget,questIcon,esc):'');
@@ -1232,15 +1231,20 @@ function renderQtipBody(q,state) {
   const following=QUEST_TREE.following(q.id);
   const next=following.length?'<details class="quest-following"'+(!t.hidden&&t.dataset.quest===String(q.id)&&t.querySelector('.quest-following[open]')?' open':'')+'><summary>后续任务</summary>'+
     following.map(task=>'<button type="button" class="quest-pre" data-quest-jump="'+task.id+'"><span class="quest-pre-mark" aria-hidden="true">↗</span><span><strong>'+esc(task.name)+'</strong><small>'+esc(task.chapcn||task.chap)+'</small></span></button>').join('')+'</details>':'';
+  const reward=QUEST_REWARDS.status(S,q);
+  const rewards=reward.hasRewards?'<section class="quest-tip-requirements quest-tip-rewards"><h4>奖励</h4><div class="quest-group">'+
+    TASK_CURRENCY_UI.rewardHtml(reward.coins)+reward.items.map(item=>qChip(item.k,item.n,true,null,{optional:true})).join('')+'</div></section>':'';
+  const developer=DEVELOPER_MODE.active(S);
   let action='';
   if(state.can)action='<button type="button" class="qclaim" data-qclaim="'+q.id+'">确认完成</button>';
-  else if(DEVELOPER_MODE.active(S)){
-    if(state.done)action='<button type="button" class="qback" data-qback="'+q.id+'">退回完成前</button>';
-    else if(state.ready)action='<button type="button" class="qclaim" data-q-dev-complete="'+q.id+'">直接完成</button>';
-  }
+  else if(reward.canClaim)action='<button type="button" class="qclaim" data-q-reward="'+q.id+'">领取奖励</button>';
+  else if(state.done&&reward.claimed&&reward.hasRewards)action='<button type="button" class="qclaim" disabled>已领取</button>';
+  else if(developer&&state.ready&&!state.done)action='<button type="button" class="qclaim" data-q-dev-complete="'+q.id+'">直接完成</button>';
+  if(developer&&state.done)action+='<button type="button" class="qback" data-qback="'+q.id+'">退回完成前</button>';
+  if(rewards)action='<div class="quest-tip-actions">'+action+'</div>';
   patchQuestHtml(t,'<div class="tiphead">'+esc(q.chapcn||q.chap)+'</div><div class="quest-tip-heading"><div class="tiptitle">'+esc(q.name)+'</div><span class="quest-tip-status '+state.kind+'">'+QUEST_TREE.labels[state.kind]+'</span></div>'+
     (rows?'<section class="quest-tip-requirements"><h4>'+(state.done?'已达成的条件':'完成条件')+'</h4>'+rows+'</section>':'')+
-    optional+questPrerequisitesHtml(q)+(q.desc?'<div class="quest-description">'+questText(q.desc)+'</div>':'')+action+next);
+    optional+questPrerequisitesHtml(q)+(q.desc?'<div class="quest-description">'+questText(q.desc)+'</div>':'')+rewards+action+next);
   if(t.dataset.quest!==String(q.id)||t.hidden)t.scrollTop=0;
   t.dataset.quest=q.id; t.hidden=false;
 }
@@ -1255,9 +1259,10 @@ function showQtip(card){
 function placeQtip(card) {
   const t=$('#qtip'),app=$('#app');if(!t||!app||!card||!card.isConnected)return;
   const zoom=uiZoom(),bounds=app.getBoundingClientRect(),anchor=card.getBoundingClientRect(),width=Math.min(320,app.clientWidth-16);
-  t.style.width=width+'px';t.style.maxHeight=Math.max(60,app.clientHeight-16)+'px';t.style.right='auto';
+  const height=(Math.min(bounds.bottom,window.innerHeight)-bounds.top)/zoom;
+  t.style.width=width+'px';t.style.maxHeight=Math.max(0,height-16)+'px';t.style.right='auto';
   t.style.left=Math.max(8,Math.min((anchor.left-bounds.left)/zoom-width-10,app.clientWidth-width-8))+'px';
-  t.style.top=Math.max(8,Math.min((anchor.top-bounds.top)/zoom,app.clientHeight-t.offsetHeight-8))+'px';
+  t.style.top=Math.max(8,Math.min((anchor.top-bounds.top)/zoom,height-t.offsetHeight-8))+'px';
 }
 
 /** 任务书整本收起来 / 展开。收起只是宽度归零，不影响别的面板。 */
@@ -1273,20 +1278,7 @@ function toggleQuests(shut) {
 
 /* --- 顶栏 --- */
 function renderTop() {
-  const a = S.act;
-  let h;
-  if (a) {
-    const f = actFrac(a, 0);
-    h = '<span>' + esc(actName(a)) + '</span>' + bar(f.pct) +
-        '<span class="dim">' + esc(f.txtS) + '</span>' +
-        '<button class="btn" data-cancel="1">取消</button>';
-  } else {
-    h = '<span class="dim">空闲 —— 你在闲着</span>';
-  }
-  UI_KIT.patch($('#topslot'),h+WORLD_UI.queueButton(S));
-  WORLD_UI.queue(S);
-  const used = S.inv.filter(Boolean).length;
-  $('#invcount').textContent = '背包 ' + used + '/' + INV_SLOTS;
+  ACTION_QUEUE_UI.render(S);
 }
 
 const srcTime = a => activityDuration(ACTIVITIES.definitions[a.src] || {time:1},a);
@@ -1296,55 +1288,40 @@ const srcTime = a => activityDuration(ACTIVITIES.definitions[a.src] || {time:1},
  * 所以选数量要顶掉这一格而不是另开一块，否则下面的卡片会整体往下跳。 */
 function renderSlot() {
   const p = S.ui.pick;
-  const a = S.act;
-  let h;
-  if (p&&!p.popup) {
-    h = pickerHtml(p);
-  } else if (a) {
-    const f = actFrac(a, 0);
-    h = '<div class="slotbox">' +
-      '<div class="slotname">' + esc(actName(a)) + '</div>' +
-      '<div class="slotrow">' + bar(f.pct) + '<span data-p>' + esc(f.txt) + '</span>' +
-      '<button class="btn" data-cancel="1">取消</button></div></div>';
-  } else {
-    h = '<div class="slotbox idle">'+UI_KIT.glyph('clock',22)+'<span>现在空闲。挑一件事开始。</span></div>';
-  }
-  UI_KIT.patch($('#slot'),h);
+  UI_KIT.patch($('#slot'),p&&!p.popup?pickerHtml(p):'');
   renderActions();
 }
 
- 
- 
- 
 function pickerLimit(p) {
   if (p.type==='mine') {
     const vein = S.veins.find(v=>v.id===p.id);
-    return vein ? MINING.remaining(vein) : 0;
+    return vein ? MINING.mineable(S,vein) : 0;
   }
-  if (p.type==='explore'||p.id==='village_search') {
-    return WORLD_DISCOVERY.discoveryRoom(S,p.type==='explore'?'veins':'villages',p.dim||S.ui.dim);
+  if (p.type==='explore') {
+    return WORLD_DISCOVERY.discoveryRoom(S,p.dim||S.ui.dim);
   }
   return ACTIVITIES.batchLimit(S,ACTIVITIES.definitions[p.id]);
 }
-function pickerHtml(p) {
-  const available=pickerLimit(p),max=Math.max(0,available),min=available?1:0;p.n=available?Math.max(1,Math.min(p.n,max)):0;
-  const expedition=p.type==='gather'&&!!ACTIVITIES.definitions[p.id]?.adventure;
-  const expeditionFree=(function(){const ad=ACTIVITIES.definitions[p.id]?.adventure;const enc=ad&&ADVENTURES.encounters[ad.encounter];return !!(enc&&enc.noSupplies);})();
-  const unit = p.type==='mine'?' 块':p.type === 'explore' ? ' 条' : p.id==='village_search'?' 座':' 次';
+function pickerHtml(p,{compact=false,start='data-gostart="1"'}={}) {
+  const source=p.type==='gather'?ACTIVITIES.definitions[p.id]:null;
+  const limit=source?.queueLimit?.(S),available=limit?.max??pickerLimit(p),max=Math.max(0,available),min=available?1:0;p.n=available?Math.max(1,Math.min(p.n,max)):0;
+  const expedition=p.type==='gather'&&ACTIVITIES.definitions[p.id]?.adventure;
+  const expeditionFree=expedition&&ADVENTURES.encounters[expedition.encounter]?.noSupplies;
+  const unit = p.type==='mine'?' 块':p.type === 'explore' ? ' 条':' 次';
   const hint = p.type === 'explore'
-    ? '勘探一次需要 ' + fmtTime(secs(EXPLORE_CYCLE))
-    : expeditionFree?'随时可挑战；库存满时，多余收益丢弃':expedition?'每次消耗1处地点和1份库存熟食；库存满时，多余收益丢弃':'完成后继续下一项行动';
-  return '<div class="slotbox pick" data-item-controls="true" data-ui-key="picker:'+esc(p.type+':'+p.id+':'+(p.dim||''))+'">' +
-    '<div class="pkrow"><b>' + esc(p.name) + '</b>' +
-      '<span class="dim">' + hint + '</span></div>' +
+    ? '勘探一次需要 ' + fmtTime(WORLD_SIMULATION.surveyPeriod(S))
+    : limit?.text??(expeditionFree?'':expedition?'每次消耗1处地点和1份库存熟食；库存满时，多余收益丢弃':'完成后继续下一项行动');
+  return '<div class="slotbox pick'+(compact?' vein-picker':'')+'" data-item-controls="true" data-ui-key="picker:'+esc(p.type+':'+p.id+':'+(p.dim||''))+'">' +
+    (compact?'':'<div class="pkrow"><b>' + esc(p.name) + '</b>' +
+      (hint?'<span class="dim">'+hint+'</span>':'')+'</div>') +
     '<div class="pkrow">' +
-      '<input type="range" min="'+min+'" max="' + max + '" value="' + p.n + '" data-range="1"'+(available?'':' disabled')+'>' +
+      '<input type="range" min="'+min+'" max="' + max + '" value="' + p.n + '" data-range="1" aria-label="数量"'+(available?'':' disabled')+'>' +
       '<input class="pknum" type="number" min="'+min+'" max="' + max + '" value="' + p.n +
-        '" data-num="1"'+(available?'':' disabled')+'>' +
+        '" data-num="1" aria-label="数量"'+(available?'':' disabled')+'>' +
       '<span class="pkn">' + unit + '</span>' +
-      '<button class="btn" data-gostart="1"'+(available?'':' disabled')+'>加入队列</button>' +
-      (p.type==='gather'&&p.id!=='village_search'&&ACTIVITIES.canRepeat(ACTIVITIES.definitions[p.id])?'<button class="btn" data-repeatgo="1">持续采集</button>':'') +
-      '<button class="btn" data-pkcancel="1">算了</button>' +
+      '<button class="btn" '+start+(available?'':' disabled')+'>加入队列</button>' +
+      (p.type==='gather'&&ACTIVITIES.canRepeat(ACTIVITIES.definitions[p.id])?'<button class="btn" data-repeatgo="1">持续采集</button>':'') +
+      (compact?'':'<button class="btn" data-pkcancel="1">算了</button>') +
     '</div></div>';
 }
 
@@ -1442,7 +1419,6 @@ function renderDbg() {
     (d.on ? '' : ' disabled') + '>正常</button>';
   h += '<button class="btn' + (d.on && d.fastest ? ' on' : '') + '" data-spd="tick"' +
     (d.on ? '' : ' disabled') + '>1tick</button></div>';
-  h += '<div class="dbgrow"><span class="dbglab">不消耗工具耐久</span><button class="btn'+(TOOL_WEAR.preserved(S)?' on':'')+'" data-no-tool-wear="1" aria-pressed="'+TOOL_WEAR.preserved(S)+'">'+(TOOL_WEAR.preserved(S)?'已开启':'已关闭')+'</button></div>';
 
   h += '<label class="dbgrow"><span class="dbglab">昼夜与天气</span><select class="btn" data-environment-rate="1" aria-label="昼夜与天气速度"><option value="1">正常</option><option value="10">10倍</option></select></label>';
   h += '<div class="dbgrow"><span class="dbglab">切换天气</span><button class="btn" data-test-weather="rain">降雨</button><button class="btn" data-test-weather="snow">降雪</button></div>';
@@ -1457,7 +1433,7 @@ function renderCmdLog() {
   const el = $('#cmdlog');
   if (!el) return;
   if (!cmdLog.length) {
-    el.innerHTML = '<div class="dim">输 help 看有哪些指令。</div>';
+    el.replaceChildren();
     return;
   }
   el.innerHTML = cmdLog.map(l => '<div class="cl ' + l.t + '">' + esc(l.s) + '</div>').join('');
@@ -1704,8 +1680,8 @@ const CMDS = {
     say('背包 ' + S.inv.filter(Boolean).length + ' / ' + INV_SLOTS +
         '　箱子 ' + S.chests.length + ' 个（共 ' +
         S.chests.reduce((a, c) => a + c.slots.filter(Boolean).length, 0) +
-        ' / ' + (S.chests.length * CHEST_SLOTS) + ' 格）　工具墙 ' +
-        Object.keys(S.tools).length + ' / ' + toolIds().length);
+        ' / ' + (S.chests.length * CHEST_SLOTS) + ' 格）　工具装备 ' +
+        WORLD_PANELS.equipmentSlots.filter(slot => S.tools[slot]).length + ' / ' + WORLD_PANELS.equipmentSlots.length);
     say('矿脉 ' + S.veins.length + ' 条　熔炉 ' + S.furs.length +
         ' 台　动作 ' + (S.act ? actName(S.act) : '空闲'));
     say('任务 ' + Object.keys(S.quests).length + ' / ' + GD.quests.length +
@@ -1738,10 +1714,13 @@ function deployOne(k, ok) {
   return true;
 }
 function deployBench() {
-  deployOne('minecraft:crafting_table@0', () => {
-    S.bench++;
-    say('摆下了工作台，3x3 的配方解锁了。');
-  });
+  if (S.bench) return;
+  if (!deployOne('minecraft:crafting_table@0', () => { S.bench++; })) {
+    toastAt(null, '需要工作台');
+    return;
+  }
+  toastAt(null, '已放置工作台');
+  renderDyn();
 }
 function deployFurnace() {
   deployOne('minecraft:furnace@0', () => {
@@ -1766,132 +1745,24 @@ function furWant(f) {
   return dst;
 }
 
-/** 给这台炉子接上漏斗：消耗一个漏斗，原料/燃料/产物的暂存各扩到一个大箱子。
- *  这是玩家点出来的动作，要花东西，所以做成浮窗里的按钮，不自动装。 */
-function installHopper(i) {
-  const f = S.furs[i];
-  if (!f || f.hop) return;
-  if (!take(HOPPER, 1)) {
-    say('库存里没有漏斗，先去「合成」页做一个。', 'bad');
-    openFurnace(i);
-    return;
-  }
-  f.hop = true;
-  markDynamic(); markInv(); save();
-  say((i + 1) + ' 号炉子接上漏斗了，进出各能堆 ' + (FUR_HOP_CAP / STACK) + ' 组。');
-  openFurnace(i);
-}
-
-/** 世界里一台炉子就占一小格：炉口、编号、下面一条小进度。
- *  烧着的时候炉口那张图会换成点亮的版本（fur_on.png），炉口偶尔蹦火星。 */
-function renderFurnaceList() {
-  let h = '';
-  if (!S.furs.length) {
-    h = '<div class="dim">还没摆炉子。先去「合成」页做一个熔炉，再在上面按「放下」。</div>';
-  } else {
-    h = '<div class="furgrid">';
-    S.furs.forEach((f, i) => {
-      const current=FURNACES.state(f),lit = current.burning;
-      // "还在加工" = 烧着而且还有东西烧。角上那颗点只在整条加工停下来之后才亮，
-      // 不然一边烧一边亮，看着一直在催你收货。
-      const busy = lit && !!furWant(f);
-      const done = !!f.out && !busy;
-      const pct = current.progress;
-      const tip = (i + 1) + ' 号熔炉' + (lit ? '　烧着' : '') +
-        (done ? '　停下来了，有 ' + f.out.n + ' 个' + nameOf(f.out.k) + '等着收' : '') +
-        '　点开看';
-      h += '<button class="furcell' + (lit ? ' on' : '') + (done ? ' hasout' : '') +
-        '" data-furopen="' + i + '" title="' + esc(tip) + '">' +
-        '<span class="pic">' + (lit ? spark() : iconHtml(FUR_KEY, 34)) +
-        '</span>' +
-        '<span class="fno">' + (i + 1) + ' 号</span>' +
-        '<span class="fbar" data-furbar="' + i + '"><i style="width:' +
-          (pct * 100).toFixed(1) + '%"></i></span>' +
-        '</button>';
-    });
-    h += '</div>';
-  }
-  $('#furnaces').innerHTML = h;
-}
-
-/** 炉口偶尔蹦出来的火星。相位和漂移方向随机，几台炉子才不会一起爆。
- *  动画本身在 CSS 里，这里只负责给每台炉子错开一个起点。 */
-function spark() {
-  const at = () => 'animation-delay:-' + (Math.random() * 3.4).toFixed(2) + 's;' +
-                   '--dx:' + (Math.random() * 12 - 6).toFixed(1) + 'px';
-  return '<span class="spark" style="' + at() + '"></span>' +
-         '<span class="spark s2" style="' + at() + '"></span>';
-}
-
-/** 点开一台炉子。照原版熔炉的样子摆：左边上原料、下燃料，右边产物。 */
-let furnaceSelection=null;
-function openFurnace(i) {
-  const f = S.furs[i];
-  if (!f) return;
-  const current=FURNACES.state(f),pct=current.progress;
-  const box = $('#popup');
-  if(window.FACTORY)FACTORY.close();
-  if(!furnaceSelection||furnaceSelection.i!==i)furnaceSelection={i};
-  if(box.querySelector('.furwin')&&box.dataset.furnace===String(i)&&!box.hidden){refreshFurnace();return;}
-  box.dataset.furnace=String(i);
-  box.hidden = false;
-  box.classList.add('noback');
-  box.innerHTML = '<div class="box furwin"><h3>' + (i + 1) + ' 号熔炉' +
-    '<span class="dim fur-state">' + esc(furnaceStateText(f)) + '</span></h3>' +
-    '<div class="furgrid2">' +
-      '<div class="fcol">' + fslot(i, f.input, 'in') + fslot(i, f.fuel, 'fuel') + '</div>' +
-      '<span class="farrow">→</span>' +
-      '<div class="fcol">' + fslot(i, f.out, 'out') + '</div>' +
-    '</div>' +
-    '<div class="fbar" data-furwinbar="' + i + '"><i style="width:' +
-      (pct * 100).toFixed(1) + '%"></i></div>' +
-    '<div class="furhint">槽位容量：各 '+(f.hop?FUR_HOP_CAP/STACK:1)+' 组</div>' +
-    '<div class="foot">' +
-      (f.hop ? '' : '<button class="btn" data-furhop="' + i + '"' +
-        (have(HOPPER) ? '' : ' disabled') + '>加装漏斗（' + have(HOPPER) + '）</button>') +
-      '<button class="btn" data-popclose="1">关闭</button></div></div>';
-  const win=box.querySelector('.furwin'),zoom=uiZoom(),right=$('#quests').getBoundingClientRect(),available=right.left/zoom,width=Math.min(340,available-24);win.style.width=width+'px';win.style.height='auto';win.style.maxHeight=Math.max(230,(window.innerHeight-210)/zoom)+'px';box.style.setProperty('--machine-left',Math.max(12,Math.min((window.innerWidth/zoom-width)/2,available-width-12))+'px');
-  popupCb = null;
-}
-
-/** 浮窗里的一个物品格。只画图标，名字鼠标放上去才显示。 */
-function fslot(i, c, kind) {
-  const who = kind === 'in' ? '原料' : kind === 'fuel' ? '燃料' : '产物';
-  const tip = c ? (who + '：' + nameOf(c.k) + (c.n > 1 ? ' ×' + c.n : ''))
-                : who + '：空着';
-  return '<span class="mx-slot-wrap"><div class="fslot'+(furnaceSelection&&furnaceSelection.i===i&&furnaceSelection.kind===kind?' selected':'')+'" data-fur="' + i + '" data-fk="' + kind +
-    '" title="' + esc(tip) + '">' +
-    (c ? iconHtml(c.k, 32) : '<span class="fplus">+</span>') +
-    (c && c.n > 1 ? '<span class="fn">' + c.n + '</span>' : '') + '</div>'+'</span>';
-}
-function refreshFurnace(){
-  if(!furnaceSelection)return;const f=S.furs[furnaceSelection.i],win=document.querySelector('#popup:not([hidden]) .furwin');if(!f||!win)return;
-  const current=FURNACES.state(f),label=win.querySelector('.fur-state'),bar=win.querySelector('[data-furwinbar] > i');if(label)label.textContent=furnaceStateText(f);if(bar)bar.style.width=(current.progress*100).toFixed(2)+'%';
-  if(countOpen())return;
-  const signature=JSON.stringify([f.input,f.fuel,f.out,furnaceSelection]);if(win._slotsSignature===signature)return;
-  const i=furnaceSelection.i;UI_KIT.patch(win.querySelector('.furgrid2'),'<div class="fcol">'+fslot(i,f.input,'in')+fslot(i,f.fuel,'fuel')+'</div><span class="farrow">→</span><div class="fcol">'+fslot(i,f.out,'out')+'</div>');
-  win._slotsSignature=signature;
-}
-function furnaceStateText(f){const current=FURNACES.state(f);return '　'+(f.status||(!current.recipe&&f.input?'无法烧炼':current.burning?'烧着':'没火'))+(current.can&&current.burning?'　正在出 '+nameOf(current.recipe.out):'');}
 function canFurnace() {
   const r = (CRAFT_BY_OUT.get('minecraft:furnace@0') || [])[0];
   return !!(r && canMake(r));
 }
 
 /* Shared inventory and equipment slots. */
-const HUD_TOOL_TYPES = ['pick','axe','shovel','sword','hoe','shears','hammer','saw',
-  'file','wrench','screwdriver','wirecutter','softmallet','mortar'];
+function toolCellHtml(id) {
+  const tool = S.tools[id];
+  if (tool) return cellHtml(tool, 'tool', id);
+  const accessory = PLAYER_TOOLS.accessories[id];
+  const key = accessory?.key || TOOL_BY_ID[id]?.keys.find(k => iconHtml(k, 24));
+  const icon = key ? iconHtml(key, 24) : UI_KIT.glyph('settings', 24);
+  const label = esc(accessory?.tooltip || toolTypeName(id));
+  return '<div class="cell empty" data-cell="tool" data-i="' + id +
+    '" aria-label="' + label + '" data-tip="' + label + '">' + icon + '</div>';
+}
 
 function renderInv() {
-  UI_KIT.patch($('#toolbar'), HUD_TOOL_TYPES.map(id => {
-    const tool = S.tools[id];
-    if (tool) return cellHtml(tool, 'tool', id);
-    const key = TOOL_BY_ID[id].keys.find(k => iconHtml(k, 18));
-    const icon = key ? iconHtml(key, 18) : UI_KIT.glyph('settings', 18);
-    const label = esc(toolTypeName(id) + '，未装备');
-    return '<div class="cell empty" data-cell="tool" data-i="' + id +
-      '" aria-label="' + label + '" data-tip="' + label + '">' + icon + '</div>';
-  }).join(''));
   UI_KIT.patch($('#inventory'), S.inv.map((item, index) => cellHtml(item, 'inv', index)).join(''));
 }
 
@@ -1899,10 +1770,13 @@ function cellHtml(item, kind, index) {
   const slot = ' data-cell="' + kind + '" data-i="' + index + '"';
   if (!item) return '<div class="cell empty"' + slot + '></div>';
   const isEquipment = kind === 'tool';
-  const label = isTool(item.k) ? toolLabel(item) : nameOf(item.k);
+  const accessoryTip = isEquipment && PLAYER_TOOLS.accessories[index]?.tooltip;
+  const label = accessoryTip || (isTool(item.k) ? toolLabel(item) : nameOf(item.k));
   const contained = item.entityUid ? DROPPED_ITEMS.packedDescription(S, item) : '';
-  const tip = esc(label + (contained ? '，' + contained : ''));
-  const icon = iconHtml(item.k, isEquipment ? 18 : 28);
+  const stats = isEquipment ? PLAYER_TOOLS.stats(item.k) : null;
+  const collection = stats ? '\n挖掘等级：'+PLAYER_TOOLS.harvestLabel(stats.harvestLevel)+'\n采集速度 ×'+stats.gatherSpeedMultiplier : '';
+  const tip = esc(label + collection + (contained ? '，' + contained : ''));
+  const icon = iconHtml(item.k, isEquipment ? 24 : 28) + DRAWER_UI.contentsIcon(WAREHOUSE_DRAWERS.packedContentsKey(S,item), 22);
   const count = item.n > 1 ? '<span class="cnt">' + item.n + '</span>' : '';
   return '<div class="cell"' + slot + ' data-item="' + esc(item.k) + '"' +
     (isEquipment ? '' : ' draggable="true"') + ' aria-label="' + tip +
@@ -2049,13 +1923,17 @@ function updateCraftOrder(){
   advance();
 }
 
-function materialIcon(k,size){const p=window.GT_PRESENTATION&&GT_PRESENTATION.icons(k);return p&&p.exact&&!p.unresolved?(p.standalone?standaloneIconHtml(p.url,size):atlasIconHtml([p.x,p.y],size,p,p.url)):baseIconHtml(k,size);}
+function materialIcon(k,size){
+  const face=window.FRONT_FACES?.get(k);
+  if(face)return standaloneIconHtml(face,size||16);
+  const p=window.GT_PRESENTATION&&GT_PRESENTATION.icons(k);
+  return p&&p.exact&&!p.unresolved?(p.standalone?standaloneIconHtml(p.url,size):atlasIconHtml([p.x,p.y],size,p,p.url)):baseIconHtml(k,size);
+}
 
 function catCell(k,renderIcon) {
   const n = craftHave(k);
   const can = canMakeAny(k);
-  const tip = nameOf(k) + (n ? '　持有 ' + n : '') +
-    (can ? '　现在能做' : '　材料不够');
+  const tip = nameOf(k);
   return '<div class="cell' + (S.ui.sel === k ? ' sel' : '') +
     (can ? '' : ' no') + '" data-item="' + esc(k) + '" title="' + esc(tip) + '">' +
     (typeof renderIcon==='function'?renderIcon:iconOrText)(k, 40) + (n ? '<span class="n">' + n + '</span>' : '') + '</div>';
@@ -2130,7 +2008,11 @@ async function searchCraftList(request,all,query){
 }
 function paintCraftList(keys) {
   setCraftListBusy(false);
-  $('#page-craft').classList.toggle('material-mode',S.ui.tab==='meta');
+  const materialMode=S.ui.tab==='meta';
+  $('#page-craft').classList.toggle('material-mode',materialMode);
+  const heading=$('.catleft-heading > span');
+  if(materialMode)heading.dataset.tip='Shift + 滚轮横向滚动';
+  else heading.removeAttribute('data-tip');
   if(S.ui.tab==='meta'&&keys.length){
     MATERIAL_MATRIX.mount($('#itemlist'),MATERIAL_CATALOG.select(keys),{icon:materialIcon,cell:k=>catCell(k,materialIcon)});
     $('#pager').innerHTML='<span class="pgall">共 '+keys.length+' 件</span>';return;
@@ -2144,16 +2026,7 @@ function paintCraftList(keys) {
   if (keys.length) {
     h = shown.map(catCell).join('');
   } else {
-    const fb = [];
-    h = '<div class="dim" style="grid-column:1/-1">';
-    if (fb.length) {
-      h += '合成图鉴里没有。下面这些不在合成页做（熔炉/机器做的，或世界里采的）：</div>' +
-           fb.map(k => '<div class="item" style="grid-column:1/-1" data-item="' +
-                       esc(k) + '">' + iconHtml(k, 16) + esc(nameOf(k)) +
-                       '<span class="n">非合成</span></div>').join('');
-    } else {
-      h += '没有找到。搜索支持汉字、全拼和首字母（qtb → 青铜板）。</div>';
-    }
+    h = '<div class="dim" style="grid-column:1/-1">没有找到</div>';
   }
   $('#itemlist').innerHTML=h;
   renderPager(keys.length);
@@ -2167,11 +2040,23 @@ function gotoCraft(k,mode,context){
   k=CONTENT.canonicalKey(k);if(!CONTENT.item(k))return;
   if(!$('#popup').hidden)closePopup();
   $('#detail')._craftOrder=null;
+  $('#detail')._craftJump=context?.recipeId??null;
   S.ui.recipeMode=mode==='uses'?'uses':'recipes';S.ui.sel=k;S.ui.recipePage=1;pushHistory(k);
   if(S.ui.page!=='craft'&&!(context&&context.keepPage)){S.ui.page='craft';applyView();}else{selectCraftCell();renderDetail();renderHistory();}
 }
 
-function gotoCraftRecipe(raw){if(!SPACEFLIGHT.canNavigate(S,'craft'))return;const recipe=raw&&GD.craft.find(r=>r.id===raw.id);if(!MANUAL_WORKBENCH.acceptsRecipe(recipe))return;closePopup();const filled=canMake(recipe)?null:MANUAL_WORKBENCH.fill(S,recipe);gotoCraft(recipe.out);if(filled&&filled.ok){markInv();save();renderDyn();}else if(filled)toastAt(null,({INPUT:'原料不足，已转到对应配方',OUTPUT:'背包放不下格内材料，工作台保持原状',WORKBENCH:'需要先放置工作台，已转到对应配方'})[filled.code]||'已转到对应配方');MANUAL_WORKBENCH_UI.refresh();const rs=(CRAFT_BY_OUT.get(recipe.out)||[]).filter(r=>!r.station);S.ui.recipePage=Math.ceil(rs.length/20)||1;renderDetail();const el=Array.from(document.querySelectorAll('[data-craft-recipe]')).find(el=>el.dataset.craftRecipe===recipe.id);if(el){el.classList.add('craft-jump');el.scrollIntoView({block:'nearest'});}}
+function gotoCraftRecipe(raw,{previewOnly=false}={}) {
+  if(!SPACEFLIGHT.canNavigate(S,'craft'))return;
+  const recipe=raw&&CRAFT_BY_ID.get(raw.id);
+  if(!MANUAL_WORKBENCH.acceptsRecipe(recipe))return;
+  if(!previewOnly)closePopup();
+  const filled=previewOnly||canMake(recipe)?null:MANUAL_WORKBENCH.fill(S,recipe);
+  gotoCraft(recipe.out,'recipes',{recipeId:recipe.id});
+  if(filled?.ok){markInv();save();renderDyn();}
+  else if(filled)toastAt(null,({INPUT:'原料不足，已转到对应配方',OUTPUT:'背包放不下格内材料，工作台保持原状',WORKBENCH:'需要先放置工作台，已转到对应配方'})[filled.code]||'已转到对应配方');
+  MANUAL_WORKBENCH_UI.refresh();
+  $('#detail .craft-jump')?.scrollIntoView({block:'nearest',inline:'nearest'});
+}
 
 /* 一条轻提示，固定贴在屏幕下方居中，1.6 秒自己消失。
  * 位置不再跟鼠标走 —— 跟着鼠标会让人觉得"提示一会在这一会在那"。 */
@@ -2195,7 +2080,7 @@ function renderDetail() {
   const k = S.ui.sel;
   const box = $('#detail');
   const keepY = box ? box.scrollTop : 0;   // 重排别把滚动位置弹回顶部
-  if (!k) { box._craftOrder=null;UI_KIT.patch(box,UI_KIT.empty('minecraft:crafting_table@0','选择一件物品','从左侧图鉴选择物品，查看手工配方、所需原料与持有数量。')); return; }
+  if (!k) { box._craftOrder=null;UI_KIT.patch(box,UI_KIT.empty('minecraft:crafting_table@0', '选择一件物品')); return; }
 
   let h = '<div class="dhead" data-ui-key="heading">' + iconHtml(k, 56) +
     '<span class="nm">' + esc(nameOf(k)) + '</span>' +
@@ -2227,7 +2112,8 @@ function renderDetail() {
     return { r: r, i: i, picks: picks, f: fillOf(r, picks) };
   });
   // Rank once per selection. Live stock updates patch values without moving targets.
-  if(!box._craftOrder||box._craftOrder.key!==k){list.sort((a,b)=>(b.f-a.f)||(a.i-b.i));box._craftOrder={key:k,ids:list.map(it=>it.r.id)};}
+  const jump=box._craftJump;
+  if(!box._craftOrder||box._craftOrder.key!==k){list.sort((a,b)=>Number(b.r.id===jump)-Number(a.r.id===jump)||(b.f-a.f)||(a.i-b.i));box._craftOrder={key:k,ids:list.map(it=>it.r.id)};}
   const ranks=new Map(box._craftOrder.ids.map((id,i)=>[id,i]));
   list.sort((a,b)=>(ranks.get(a.r.id)??Infinity)-(ranks.get(b.r.id)??Infinity)||(a.i-b.i));
 
@@ -2235,26 +2121,15 @@ function renderDetail() {
   function ingCell(r, i, k, picks) {
     const slot = r.slots[i];
     const p = picks[i];
-    if(p&&p.tool&&isPermanentTool(p.inst.k))return '<span class="islot have tool" data-r="'+esc(k)+'" data-slot="'+i+'" data-go="'+esc(p.inst.k)+'" title="'+esc(nameOf(p.inst.k))+'">'+iconOrText(p.inst.k,34)+'<span class="n">1</span></span>';
-    if (p && p.tool&&!isPermanentTool(p.inst.k)) {
-      // 工具格不照抄配方里写的那件：直接显示玩家手上实际会被磨的那件，
-      // 数字表示该槽所需数量；实际工具耐久留在提示与耐久条中。
-      const t = p.inst;
-      const dm = t.dmax || 1;
-      const pct = Math.max(0, Math.min(100, t.dur / dm * 100));
-      return '<span class="islot have tool" data-r="' + esc(k) + '" data-slot="' + i +
-        '" data-go="' + esc(t.k) + '" title="' +
-        esc(toolLabel(t) + '　耐久 ' + t.dur + ' / ' + (t.dmax || '?') +
-            '') + '">' +
-        iconOrText(t.k, 34) +
-        '<span class="n">1</span>' +
-        '<span class="dbar' + (pct <= 25 ? ' low' : '') + '"><i style="width:' + pct + '%"></i></span></span>';
-    }
     const group = CRAFT_TOOLS.spec(slot);
-    const alt = p ? p.k : group ? group.key : slot[0];
-    const tip = group ? p ? nameOf(p.k) : group.name : slot.slice(0,12).map(nameOf).join(' / ')+(slot.length>12?' / 另 '+(slot.length-12)+' 种':'');
+    const alt = p?.k ?? group?.key ?? slot[0];
+    const selected = group && p ? nameOf(p.k) : null;
+    const choices = group ? [...new Set(slot.map(nameOf))].filter(name => name !== selected) : slot;
+    const shown = choices.slice(0,12);
+    const listing = (group ? shown : shown.map(nameOf)).join(' / ') + (choices.length>12?' / 另 '+(choices.length-12)+' 种':'');
+    const tip = selected ? selected + (listing?'\n也可用 '+listing:'') : listing;
     return '<span class="islot ' + (p ? 'have' : 'lack') +
-      (isTool(alt) ? ' tool' : '') +
+      (p?.tool || isTool(alt) ? ' tool' : '') +
       '" data-r="' + esc(k) + '" data-slot="' + i + '" data-go="' + esc(alt) +
       '" title="' + esc(tip) + '">' +
       iconOrText(alt, 34) +
@@ -2267,7 +2142,7 @@ function renderDetail() {
     const picks = it.picks;
     const allok = canMake(r);
     const lock = benchLocked(r);
-    h += '<div data-ui-key="recipe:'+esc(r.id)+'" data-craft-recipe="'+esc(r.id)+'" class="rc' + (allok && !lock ? ' can' : '') + '">';
+    h += '<div data-ui-key="recipe:'+esc(r.id)+'" data-craft-recipe="'+esc(r.id)+'" class="rc' + (allok && !lock ? ' can' : '') + (r.id===jump?' craft-jump':'') + '">';
     if (r.grid) {
       // 有真实摆放形状：画成 3x3 的合成表
       h += '<div class="grid3">';
@@ -2317,88 +2192,32 @@ function renderHistory() {
         '">' + iconHtml(k, 16) + '<span>' + esc(nameOf(k)) + '</span>' +
         (craftHave(k) ? ' <span class="dim">' + craftHave(k) + '</span>' : '') +
         '</div>').join('')
-    : UI_KIT.empty('minecraft:book@0','暂无记录','查看过的物品会保存在这里。');
+    : UI_KIT.empty('minecraft:book@0', '暂无记录');
   el.scrollTop=top;
+}
+
+function renderCraftBookmarks() {
+  if(S.ui.page!=='craft')return;
+  const shown=new Set(),rows=[];
+  for(const {recipeId} of S.jei?.bookmarks||[]){
+    const recipe=CRAFT_BY_ID.get(recipeId);
+    if(shown.has(recipeId)||!MANUAL_WORKBENCH.acceptsRecipe(recipe))continue;
+    shown.add(recipeId);
+    const name=nameOf(recipe.out);
+    const ingredients=[...new Set(recipe.slots.map(slot=>CRAFT_TOOLS.spec(slot)?.name||nameOf(slot[0])))].join('、');
+    rows.push('<button type="button" data-ui-key="'+esc(recipeId)+'" data-craft-bookmark="'+esc(recipeId)+'" data-tip="'+esc(name+'\n'+ingredients)+'">'+iconHtml(recipe.out,16)+'<span>'+esc(name)+'</span></button>');
+  }
+  UI_KIT.patch($('#craft-bookmarks'),rows.join('')||'<span class="craft-bookmark-empty">暂无收藏的合成配方</span>');
 }
 
 /* ============================ 仓库页 ============================ */
 
-/** 仓库页顶部那一行提示。say() 只写进设置页的控制台，在这儿看不见。
- *  文案存在变量里，因为物品栏一变整页就会重画，写进 DOM 会被冲掉。 */
-const CHEST_HINT = '点击箱子标题或边框选择存入目标，Shift 点击物品栏快速存入；箱子内 Shift 点击取回物品栏。';
-let chestMsg = CHEST_HINT, chestMsgBad = false;
-
 function chestSay(s, bad) {
-  chestMsg = s;
-  chestMsgBad = !!bad;
-  const el = $('#chestmsg');
-  if (el) { el.textContent = s; el.className = 'cmsg' + (bad ? ' bad' : ''); }
   say(s, bad ? 'bad' : 'out');
   toastAt(null,s);
 }
 
-/** 一个箱子的格盘。空格也画出来，看得见还剩多少位置。 */
-function chestSlotsHtml(ci, slots) {
-  let h = '';
-  for (let i = 0; i < slots.length; i++) {
-    const c = slots[i];
-    if (!c) { h += '<div class="cslot empty" data-cslot="'+ci+'" data-i="'+i+'"></div>'; continue; }
-    const nm = isTool(c.k) ? toolLabel(c) : nameOf(c.k);
-    h += '<div class="cslot" data-cslot="' + ci + '" data-i="' + i +
-      '" data-tip="' + esc(nm+(c.entityUid?'，'+DROPPED_ITEMS.packedDescription(S,c):'')) + '">' +
-      iconHtml(c.k, 36) +
-      '<span class="cn">' + esc(nm.length > 4 ? nm.slice(0, 4) : nm) + '</span>' +
-      (c.entityUid?'<span class="stored-preview">'+esc(DROPPED_ITEMS.packedDescription(S,c))+'</span>':'')+
-      (c.n > 1 ? '<span class="cnt">' + c.n + '</span>' : '') +
-      '</div>';
-  }
-  return h;
-}
-
-/** 垃圾桶图标。没现成素材，画个 12px 的矢量，够小够清楚。 */
-const TRASH_SVG = '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">' +
-  '<path fill="currentColor" d="M6.5 1h3v1H13v1.6H3V2h3.5V1z' +
-  'M3.4 4.8h9.2l-.8 9.1a1.1 1.1 0 0 1-1.1 1H5.3a1.1 1.1 0 0 1-1.1-1L3.4 4.8z"/></svg>';
-
-function renderChest() {
-  const box = $('#chestpage');
-  if (!box) return;
-  // 正在改箱子名的时候别整页重画，不然光标会被顶掉（挖矿途中物品栏一变就会触发）
-  const ae = document.activeElement;
-  if (ae && ae.dataset && ae.dataset.cname != null) return;
-  const selected=WAREHOUSE.selected(S);
-  const stamp=JSON.stringify([S.chests,selected?.itemStoreId,chestMsg,chestMsgBad]);
-  if(box._warehouseStamp===stamp)return;
-  const occupied=S.chests.reduce((n,c)=>n+c.slots.filter(Boolean).length,0);
-  let h = '<div class="ctop">'+UI_KIT.title('minecraft:chest@0','仓库')+'<span class="warehouse-total">'+S.chests.length+' 个箱子，'+occupied+' / '+S.chests.reduce((n,c)=>n+c.slots.length,0)+' 格</span>' +
-    '<button class="btn" data-cdeploy="1" title="从整个库存里扣掉一个箱子，在这儿多出一个">' +
-    UI_KIT.glyph('plus')+'部署箱子</button></div>' +
-    '<div id="chestmsg" class="cmsg' + (chestMsgBad ? ' bad' : '') + '">' +
-    esc(chestMsg) + '</div>';
-  S.chests.forEach((c, i) => {
-    const used = c.slots.filter(Boolean).length;
-    const target=c===selected;
-    h += '<div class="chest'+(target?' selected':'')+'" data-cdrop="' + i + '" data-warehouse-select="'+esc(c.itemStoreId)+'">' +
-      '<div class="chead" role="button" tabindex="0" aria-pressed="'+target+'" aria-label="选择'+esc(c.name)+'作为快速存入目标">'+iconHtml('minecraft:chest@0',32) +
-        '<input class="cname" data-cname="' + i + '" value="' + esc(c.name) +
-          '" maxlength="12" spellcheck="false" title="点一下改名">' +
-        '<span class="chest-capacity"><span class="chest-target-badge">'+(target?'存入目标':'')+'</span>' + used + ' / ' + c.slots.length + ' 格</span>' +
-        '<div class="chest-meter"><i style="width:'+(used/Math.max(1,c.slots.length)*100)+'%"></i></div><div class="chest-actions">' +
-        '<button class="btn" data-csort="' + i + '" title="排序并合并同类堆">整理</button>' +
-        '<button class="btn" data-ctop="' + i + '" title="把物品栏里、这个箱子已经有的东西存进来">补齐</button>' +
-        '<button class="btn" data-call="' + i + '" title="把物品栏里所有东西都存进来">'+UI_KIT.glyph('store')+'全部存入</button>' +
-      '</div></div>' +
-      '<div class="cgrid">' + chestSlotsHtml(i, c.slots) + '</div>' +
-      '<div class="cfoot"><button class="cdel" data-cdel="' + i +
-        '" title="删除这个箱子">' + TRASH_SVG + '</button></div>' +
-      '</div>';
-  });
-  const top=box.scrollTop;
-  UI_KIT.patch(box,h);
-  box.querySelectorAll('[data-cname]').forEach(input=>{if(input!==document.activeElement)input.value=S.chests[+input.dataset.cname].name;});
-  box.scrollTop=top;
-  box._warehouseStamp=stamp;
-}
+function renderChest() { WAREHOUSE_UI.render(S); }
 
 function selectWarehouse(target){
   if(WAREHOUSE.select(S,target)){renderChest();save();}
@@ -2430,8 +2249,38 @@ function deployChest() {
   }
   const name = nextChestName();
   S.chests.push({ name: name, slots: new Array(CHEST_SLOTS).fill(null) });
-  chestSay('部署了一个' + name + '。');
+  chestSay('已添加' + name);
   markInv();
+  save();
+  renderChest();
+}
+
+function deployWarehouseDrawer() {
+  const result = WAREHOUSE_DRAWERS.deploy(S);
+  if (!result.ok) {
+    chestSay(result.code==='ENTITY_REFERENCE'?'找不到该抽屉':'需要一个单格抽屉', true);
+    return;
+  }
+  markInv();
+  save();
+  renderChest();
+  ITEM_DRAG.refresh();
+}
+
+function removeWarehouseDrawer(uid) {
+  const result = WAREHOUSE_DRAWERS.remove(S, uid);
+  if (!result.ok) return;
+  markInv();
+  save();
+  renderChest();
+  renderDyn();
+}
+
+function organizeWarehouseDrawers() {
+  const moved = WAREHOUSE.organizeDrawers(S);
+  if (!moved) { chestSay('没有物品可以归纳', true); return; }
+  markInv();
+  chestSay('已归纳 '+moved.toLocaleString()+' 件物品');
   save();
   renderChest();
 }
@@ -2457,21 +2306,6 @@ function chestTopUp(ci) {
   }
   chestSay(moved ? '补齐 ' + moved + ' 个到 ' + c.name + (stuck ? '，' + stuck + ' 个放不下' : '')
                  : c.name + ' 里没有物品栏也有的东西，或者已经放不下了', !moved);
-}
-
-/** 全存：物品栏里所有东西都往这个箱子塞。 */
-function chestStoreAll(ci) {
-  const c = S.chests[ci];
-  if (!c) return;
-  let moved = 0, stuck = 0;
-  for (let i = 0; i < S.inv.length; i++) {
-    const s = S.inv[i];
-    if (!s) continue;
-    const result=CORE.transferSlot({from:CORE.slotBox(S.inv),index:i,to:CORE.slotBox(c.slots)});
-    moved+=result.moved;stuck+=(s.n||1)-result.moved;
-  }
-  chestSay(moved ? '存了 ' + moved + ' 个进 ' + c.name + (stuck ? '，' + stuck + ' 个放不下' : '')
-                 : c.name + ' 放不下了', !moved);
 }
 
 /** 从物品栏某一格拖到某个箱子。整格搬过去，不是整类。 */
@@ -2531,13 +2365,32 @@ function qCanCountBody() {
  *  静态的，不闪不弹。 */
 function renderQBadge(n) {
   const want = n > 0 ? '任务书<i class="qdot">' + n + '</i>' : '任务书';
-  document.querySelectorAll('#qopen,[data-side-view="quests"]').forEach(b=>{if(b.innerHTML!==want)b.innerHTML=want;b.title=n>0?'有 '+n+' 个任务可以确认':'任务书';});
+  document.querySelectorAll('#qopen,[data-side-view="quests"]').forEach(b=>{
+    if(b.innerHTML!==want)b.innerHTML=want;
+    if(n>0){
+      const tip=n+' 个任务待确认';
+      if(b.dataset.tip!==tip)b.dataset.tip=tip;
+    }else if(b.hasAttribute('data-tip'))b.removeAttribute('data-tip');
+  });
 }
 
 /** 玩家点了「确认」。完成就是完成，动画在这一下放，很短。 */
 function claimQuest(id) {
   const q = questIndex().get(id);
   if (q && QUESTS.complete(S,q)) showQuestCompletion(q);
+}
+
+function claimQuestReward(id) {
+  const q=questIndex().get(id),result=QUEST_REWARDS.claim(S,q);
+  if(!result.ok){
+    if(result.code==='OUTPUT')toastAt(null,'物品栏和仓库空间不足');
+    if(result.code==='INVALID_REWARD')toastAt(null,'奖励无法领取');
+    return;
+  }
+  if(result.produced?.length)markInv();
+  if(result.coins.length&&S.ui.page==='shop')TASK_SHOP_UI.refresh();
+  save();
+  if(qtipFor?.dataset.quest===String(id))renderQtip(q);
 }
 
 function completeQuestFromDeveloper(id) {
@@ -2548,6 +2401,7 @@ function completeQuestFromDeveloper(id) {
 }
 
 function showQuestCompletion(q) {
+  if(S.ui.page==='shop')TASK_SHOP_UI.refresh();
   markDynamic();
   delete qcan[q.id];
   dirty.quests = true;
@@ -2585,6 +2439,7 @@ function questFx(id) {
 function resetQuest(id) {
   if (!DEVELOPER_MODE.active(S)||!S.quests[id]) return;
   delete S.quests[id];
+  if(S.ui.page==='shop')TASK_SHOP_UI.refresh();
   if(S.questAchievements)delete S.questAchievements[id];
   delete qcan[id];
   renderQuests(); dirty.quests = false;
@@ -2640,33 +2495,40 @@ function pickItem(title, filter, cb) {
     '<div class="foot"><button class="btn" data-popclose="1">关闭</button></div></div>';
   popupCb = cb;
 }
-let confirmCb = null;
 function closePopup() {
   if(window.FLUID_PICKER)FLUID_PICKER.close();
+  MULTIBLOCK_UI.dismissCircuit();
+  MULTIBLOCK_UI.closeMaterialChoices();
   ITEM_DRAG.returnHeld();
   if(window.SPACE_UI)SPACE_UI.closeSupplies();
-  if(window.TINKER_WORKSTATIONS_UI)TINKER_WORKSTATIONS_UI.close();
-  if(window.SMELTERY_UI)SMELTERY_UI.close();
+  if(window.TINKERS_WORKSHOP_UI)TINKERS_WORKSHOP_UI.close();
   if(window.WORLD_PANELS)WORLD_PANELS.close();
   if(window.WORLD_UI)WORLD_UI.dismissDiscovery();
-  closeCount();furnaceSelection=null;
+  VEIN_SURVEY_UI.dismiss();
+  closeCount();
   $('#popup').hidden = true;
   $('#popup').classList.remove('noback');
   if (window.FACTORY && FACTORY.close) FACTORY.close();
   popupCb = null;
-  confirmCb = null;
 }
 
-/* 二级确认浮窗。会删东西的操作都先过这一道，把后果写在浮窗里说清楚。 */
-function confirmBox(title, body, okText, cb) {
-  const box = $('#popup');
-  box.hidden = false;
-  box.innerHTML = '<div class="box confirm"><h3>' + esc(title) + '</h3>' +
+function confirmBox(title, body, okText, cb, cancelText = "再想想") {
+  const dialog = $('#game-confirm');
+  dialog.innerHTML = '<h3 id="game-confirm-title">' + esc(title) + '</h3>' +
     '<div class="cbody">' + body + '</div>' +
-    '<div class="foot"><button class="btn" data-popclose="1">再想想</button> ' +
-    '<button class="btn danger" data-cfok="1">' + esc(okText) + '</button></div></div>';
-  popupCb = null;
-  confirmCb = cb;
+    '<form class="foot" method="dialog"><button class="btn" value="cancel" autofocus>' + esc(cancelText) + '</button> ' +
+    '<button class="btn danger" value="confirm">' + esc(okText) + '</button></form>';
+  dialog.querySelector('form').onsubmit = e => {
+    e.preventDefault();
+    dialog.close();
+    if(e.submitter?.value==='confirm')cb();
+  };
+  dialog.onclick = e => {
+    if(e.target!==dialog)return;
+    const rect=dialog.getBoundingClientRect();
+    if(e.clientX<rect.left||e.clientX>=rect.right||e.clientY<rect.top||e.clientY>=rect.bottom)dialog.close();
+  };
+  dialog.showModal();
 }
 
 /** 删箱子。里面的东西跟着一起没，所以要说清数量再让他确认一次。 */
@@ -2708,10 +2570,10 @@ function takeFrom(src, k, n) {
 /* 数量选择小浮窗：贴在点的那一格正上方。
  * 为什么要有：物品一进去就是实打实的消耗，不问数量等于坑玩家。
  * opt = { max, def, unit, title }；cb(n) 返回后自动关闭。 */
-let cntBox = null, cntCb = null, cntOpt = null;
+let cntBox = null, cntCb = null, cntOpt = null, cntAnchor = null;
 function closeCount() {
   if (cntBox && cntBox.parentNode) cntBox.parentNode.removeChild(cntBox);
-  cntBox = null; cntCb = null; cntOpt = null;
+  cntBox = null; cntCb = null; cntOpt = null; cntAnchor = null;
 }
 function countOpen() { return !!cntBox; }
 
@@ -2727,9 +2589,9 @@ function askCount(anchorEl, opt, cb) {
     '<div class="cnt-top">' + (opt.icon ? iconHtml(opt.icon,24) : '') +
       '<span class="cnt-tt">' + esc(opt.title || '放多少') + '</span></div>' +
     '<div class="cnt-row">' +
-      '<button class="btn cnt-b" data-cnt="-" title="少一个">−</button>' +
+      '<button class="btn cnt-b" data-cnt="-" aria-label="减少数量">−</button>' +
       '<input class="cnt-in" type="text" inputmode="numeric" value="' + def + '">' +
-      '<button class="btn cnt-b" data-cnt="+" title="多一个">+</button>' +
+      '<button class="btn cnt-b" data-cnt="+" aria-label="增加数量">+</button>' +
       '<span class="cnt-max">/ ' + max + (cntOpt.unit ? ' ' + esc(cntOpt.unit) : '') + '</span>' +
     '</div>' +
     '<div class="cnt-quick">' +
@@ -2743,6 +2605,7 @@ function askCount(anchorEl, opt, cb) {
     '</div>';
   document.body.appendChild(box);
   cntBox = box;
+  cntAnchor = anchorEl;
 
   // 贴在锚点上方居中
   const r = anchorEl.getBoundingClientRect();
@@ -2776,7 +2639,6 @@ function askCount(anchorEl, opt, cb) {
   inp.addEventListener('input', fix);
   inp.addEventListener('keydown', e => {
     if (e.key === 'Enter') { fix(); countGo(); }
-    if (e.key === 'Escape') { e.stopPropagation(); closeCount(); }
   });
   setTimeout(() => { inp.focus(); inp.select(); }, 0);
 
@@ -2812,51 +2674,91 @@ function referencePanelEvent(e){
   if(e.type==='click'&&e.detail===0)return false;
   return ['#quests','#qopen','#qtip'].some(selector=>{const el=$(selector);if(!el||el.hidden||!el.getClientRects().length)return false;const r=el.getBoundingClientRect();return r.width>0&&r.height>0&&e.clientX>=r.left&&e.clientX<r.right&&e.clientY>=r.top&&e.clientY<r.bottom;});
 }
-function outsidePanelClosers(e) {
-  const t=e&&e.target;
-  if(!t||!t.closest)return [];
-  if(t.closest('.fluid-picker,[data-save-retry]'))return [];
-  if(t.closest('#quests,#qopen,#qtip'))return [];
+function outsidePanelClosers(e, reference) {
+  const t=e.target;
+  if(!t?.closest||t.closest('.fluid-picker,.mb-material-choices,[data-save-retry]'))return [];
+  const top=topbarPanels.active();
+  if(top)return top.scope(t)||top.related?.(t)?[]:[top.close];
+  if(reference)return [];
   const close=[];
-  if(window.SAVE_SLOTS_UI&&SAVE_SLOTS_UI.isOpen()&&!t.closest('#save-slots,[data-save-open]'))close.push(()=>SAVE_SLOTS_UI.dismiss());
-  if(TRASH.active(S)&&!t.closest('#trash-items,[data-trash-open],'+ITEM_DRAG.selector))close.push(()=>TRASH.dismiss());
   const insideCount=!!t.closest('.cntpop');
   if(cntBox&&!insideCount)close.push(closeCount);
-  const queue=$('#action-queue-popover');
-  if(queue&&!queue.hidden&&!t.closest('#action-queue-popover,[data-queue-toggle]'))close.push(()=>WORLD_UI.dismissQueue());
-  const messages=$('#msgs');
-  if(messages&&!messages.hidden&&!t.closest('#msgs,#msgopen'))close.push(()=>msgOpen(false));
   for(const back of document.querySelectorAll('.ws-modal-back')){
     const panel=back.querySelector('.ws-modal');
     if(panel&&!panel.contains(t)&&back.dismissPanel)close.push(()=>back.dismissPanel());
   }
   const popup=$('#popup');
   if(!popup||popup.hidden)return close;
-  if(popup.querySelector('.cgrid')&&!t.closest('.cgrid,[data-cir]'))close.push(()=>FACTORY.closeCircuitPicker(t,S,save));
+  if(popup.querySelector(circuitPalette)&&!t.closest(circuitControls))close.push(closeCircuitPalette);
   const panel=popup.querySelector('.box');
   if(!panel||panel.contains(t)||insideCount||t.closest('#dropped-items,[data-drop-open],#trash-items,[data-trash-open]'))return close;
   const stockCell=t.closest(ITEM_DRAG.selector);
   const usingStock=(window.FACTORY&&FACTORY.isOpen&&FACTORY.isOpen())||
-    !!popup.querySelector('[data-uses-inventory="true"]')||!!popup.querySelector('.furwin')||!!popup.querySelector(ITEM_DRAG.selector)||(window.WORLD_PANELS&&WORLD_PANELS.usesInventory());
+    !!popup.querySelector('[data-uses-inventory="true"]')||!!popup.querySelector(ITEM_DRAG.selector)||(window.WORLD_PANELS&&WORLD_PANELS.usesInventory());
   const switchTo=(!stockCell&&window.FACTORY&&FACTORY.windowTargetAt)?FACTORY.windowTargetAt(e,S):null;
   if(switchTo)return close;   // 交给画布自己打开目标窗口，避免关掉又打不开
   if(!stockCell||!usingStock)close.push(closePopup);
   return close;
 }
+
+const popupOpener=UI_OVERLAYS.rememberOpener($('#popup'));
+const visibleLayer=selector=>()=>!!document.querySelector(selector+':not([hidden])');
+const lastWorkspaceWindow=()=>Array.from(document.querySelectorAll('.ws-modal-back')).reverse()
+  .find(el=>el.dismissPanel&&!el.closest('[hidden]'));
+const scope=UI_OVERLAYS.scope;
+const transferSlot=scope(ITEM_DRAG.selector);
+const circuitPalette='.cgrid,.mb-circuit-palette';
+const circuitControls=circuitPalette+',[data-cir],[data-mb-circuit]';
+function openedCircuitPalette(){const popup=$('#popup');return popup.hidden?null:popup.querySelector(circuitPalette);}
+function closeCircuitPalette(){
+  FACTORY.closeCircuitPicker(null,S,save);
+  MULTIBLOCK_UI.dismissCircuit();
+}
+const topbarPanels=UI_OVERLAYS.topbar([
+  {selector:'#action-queue-popover',trigger:'[data-queue-toggle]',close:ACTION_QUEUE_UI.dismiss},
+  {selector:'#dropped-items',trigger:'[data-drop-open]',close:DROPPED_ITEMS.dismiss,related:transferSlot},
+  {selector:'#trash-items',trigger:'[data-trash-open]',close:TRASH.dismiss,related:transferSlot},
+  {selector:'#msgs',trigger:'#msgopen',close:()=>msgOpen(false)},
+  {selector:'#save-slots',trigger:'[data-save-open]',close:SAVE_SLOTS_UI.dismiss},
+]);
+UI_OVERLAYS.onEscape([
+  {active:visibleLayer('.fluid-picker'),scope:FLUID_PICKER.ownsFocus,close:FLUID_PICKER.dismiss},
+  ...topbarPanels.entries,
+  {active:countOpen,scope:scope('.cntpop'),close:closeCount,opener:()=>cntAnchor},
+  {active:()=>!!openedCircuitPalette(),scope:scope('#popup :is('+circuitControls+')'),
+    close:closeCircuitPalette,opener:()=>openedCircuitPalette()?.parentElement.querySelector('[data-cir],[data-mb-circuit]')},
+  {active:visibleLayer('#quest-search-results'),scope:scope('#questfinder'),close:()=>{
+    UI_KIT.focus($('#quest-search'));
+    $('#quest-search-results').hidden=true;
+  }},
+  {active:()=>!!questMarkerSide,scope:scope('#questmarkers'),close:closeQuestMarkers,opener:()=>$('#questmarkers [data-quest-edge="'+questMarkerSide+'"]')},
+  {active:()=>!!lastWorkspaceWindow(),scope:scope('.ws-modal'),close:()=>lastWorkspaceWindow().dismissPanel()},
+  {active:visibleLayer('#popup'),scope:scope('#popup'),close:closePopup,opener:popupOpener},
+  {active:()=>!!qtipFor,scope:scope('#qtip'),close:hideQtip},
+]);
+window.addEventListener('keydown',e=>{
+  const anchor=e.key==='Escape'&&!e.defaultPrevented&&!UI_OVERLAYS.modalOpen()&&MULTIBLOCK_UI.materialChoicesAnchor();
+  if(!anchor)return;
+  consumePanelGesture(e);
+  MULTIBLOCK_UI.closeMaterialChoices();
+  UI_KIT.focus(anchor);
+},true);
 function consumePanelGesture(e){e.preventDefault();e.stopImmediatePropagation();}
 let swallowPanelClick=false,referencePanelPointer=false;
 window.addEventListener('pointerdown',e=>{
   swallowPanelClick=false;
+  referencePanelPointer=false;
+  if(e.button<0||UI_OVERLAYS.modalOpen()||e.button===0&&topbarPanels.isTrigger(e.target))return;
+  if(e.target.closest?.('.mb-material-choices'))return;
+  if(!e.target.closest?.('[data-mb-material-options]'))MULTIBLOCK_UI.closeMaterialChoices();
   referencePanelPointer=referencePanelEvent(e);
-  if(e.button<0)return;
   const openPopup=document.getElementById('popup');
   if(e.button===2&&openPopup&&!openPopup.hidden&&!openPopup.contains(e.target)&&e.target.closest&&e.target.closest('.fx-viewport')){
    if(typeof toast==='function')toast('请先关闭浮窗再拆除');
    consumePanelGesture(e);return;
   }
   if(ITEM_DRAG.beforeOutside(e))return;
-  if(referencePanelPointer)return;
-  const close=outsidePanelClosers(e);
+  const close=outsidePanelClosers(e,referencePanelPointer);
   if(!close.length)return;
   close.forEach(fn=>fn());
   swallowPanelClick=true;
@@ -2866,23 +2768,23 @@ window.addEventListener('pointercancel',()=>{swallowPanelClick=false;referencePa
 window.addEventListener('click',e=>{
   const reference=referencePanelEvent(e)||(e.detail!==0&&referencePanelPointer);referencePanelPointer=false;
   if(ITEM_DRAG.consumeClick(e))return;
-  if(reference){swallowPanelClick=false;return;}
   if(swallowPanelClick&&e.detail!==0){swallowPanelClick=false;consumePanelGesture(e);return;}
   swallowPanelClick=false;
-  const close=outsidePanelClosers(e.target);
+  if(UI_OVERLAYS.modalOpen()||topbarPanels.switchTo(e.target))return;
+  const close=outsidePanelClosers(e,reference);
   if(close.length){close.forEach(fn=>fn());consumePanelGesture(e);}
 },true);
 
 
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-worldscene],[data-repeatgo],[data-psrc],[data-pexp],[data-gostart],[data-pkcancel],' +
-    '[data-mine],[data-cancel],[data-mkfur],[data-item],[data-tab],[data-make],[data-manual-fill],' +
+    '[data-mkfur],[data-item],[data-tab],[data-make],[data-manual-fill],' +
     '[data-mk],[data-cell],[data-fur],[data-pick],[data-popclose],[data-quest],' +
-    '[data-qclaim],[data-q-dev-complete],[data-qback],[data-quest-item],[data-quest-jump],[data-qcheck],[data-msgx],' +
-    '[data-qx],[data-qchap],[data-cdeploy],[data-cdel],[data-cfok],[data-dep],' +
-    '[data-furopen],[data-furhop],' +
-    '[data-cslot],[data-csort],[data-ctop],[data-call],' +
-    '[data-r],[data-dimtab],[data-dbg],[data-spd],[data-no-tool-wear],[data-test-weather],[data-cmdrun],[data-pg],[data-zoom],' +
+    '[data-qclaim],[data-q-reward],[data-q-dev-complete],[data-qback],[data-quest-item],[data-quest-jump],[data-qcheck],[data-msgx],' +
+    '[data-qx],[data-qchap],[data-cdeploy],[data-drawer-deploy],[data-drawer-remove],[data-warehouse-organize],[data-cdel],[data-dep],' +
+    '[data-furopen],' +
+    '[data-cslot],[data-csort],[data-ctop],' +
+    '[data-r],[data-dimtab],[data-dbg],[data-spd],[data-test-weather],[data-cmdrun],[data-pg],[data-zoom],' +
     '[data-ms],[data-ch],[data-cir],[data-cirset],' +
     '[data-coil],[data-coilset],[data-clean],[data-faceuid]');
   if (!t) {
@@ -2907,7 +2809,6 @@ document.addEventListener('click', e => {
     return;
   }
   if (D.dbg) {setDeveloperTiming({on:!DEVELOPER_MODE.active(S)});return;}
-  if (D.noToolWear) {if(DEVELOPER_MODE.active(S))setDeveloperTiming({noToolWear:!TOOL_WEAR.preserved(S)});return;}
   if (D.testWeather) {
     if(!DEVELOPER_MODE.active(S)||!['rain','snow'].includes(D.testWeather))return;
     setWeather(D.testWeather);visualEnvironment.current=null;syncEnv(true);save();return;
@@ -2963,8 +2864,10 @@ document.addEventListener('click', e => {
   }
   // 仓库页
   if (D.cdeploy) return deployChest();
+  if (D.drawerDeploy) return deployWarehouseDrawer();
+  if (D.drawerRemove) return removeWarehouseDrawer(D.drawerRemove);
+  if (D.warehouseOrganize) return organizeWarehouseDrawers();
   if (D.cdel) return askDeleteChest(+D.cdel);
-  if (D.cfok) { const cb = confirmCb; closePopup(); if (cb) cb(); return; }
   // 世界页右边的部署区：表里查得到才认，免得有人手改 data-dep
   if (D.dep) {
     const d = DEPLOY.find(x => x.k === D.dep);
@@ -2974,12 +2877,12 @@ document.addEventListener('click', e => {
   if (D.cslot) return clickChestSlot(+D.cslot, +D.i);
   if (D.csort) { chestSort(+D.csort); markInv(); save(); return; }
   if (D.ctop) { chestTopUp(+D.ctop); markInv(); save(); return; }
-  if (D.call) { chestStoreAll(+D.call); markInv(); save(); return; }
   if (D.pkcancel) { S.ui.pick = null; markDynamic(); return; }
   if (D.worldscene) { S.ui.worldScene=D.worldscene;renderActions();return; }
   if (D.repeatgo) {if(S.ui.pick&&ITEM_DRAG.returnHeld()){S.ui.pick.repeat=true;pickerGo();}return;}
   if (D.gostart) { pickerGo(); return; }
   if (D.psrc) {
+    if (WORLD_FLUID_GATHER.supports(D.psrc)) return WORLD_PANELS.openFluidGather(D.psrc);
     const s = GD.sources.find(x => x.id === D.psrc);
     if (s) openPicker('gather', s.id, s.name);
     return;
@@ -2994,8 +2897,6 @@ document.addEventListener('click', e => {
     S.ui.tab = D.tab; S.ui.sel = null; S.ui.pg = 0;
     renderTabs(); renderList(D.tab==='all'); renderDetail(); return;
   }
-  if (D.cancel) { cancelAct(); return; }
-  if (D.mine) { startMine(+D.mine); return; }
   if (D.mkfur) { if (craftFurnace()) { markInv(); markDynamic(); save(); } return; }
   if (D.go) { RECIPE_QUERY.openFromElement(t,D.go,'recipes'); return; }
   if (D.ch != null) {
@@ -3008,8 +2909,7 @@ document.addEventListener('click', e => {
   }
   if (D.make) { doMake(D.make, +D.mk || 1, +D.ri || 0); return; }
   if (D.cell) { clickCell(D.cell, D.cell==='tool'?D.i:+D.i); return; }
-  if (D.furopen) return openFurnace(+D.furopen);
-  if (D.furhop) return installHopper(+D.furhop);
+  if (D.furopen) return WORLD_PANELS.furnace(+D.furopen);
   if (D.qx) { toggleQuests(D.qx === 'close'); return; }
   if (D.msgx) {
     if (D.msgx === 'clear') {
@@ -3038,6 +2938,7 @@ document.addEventListener('click', e => {
   const qcheckHit=e.target.closest('[data-qcheck]');
   if (qcheckHit) { e.preventDefault(); S.questChecks=S.questChecks||{}; S.questChecks[qcheckHit.dataset.qcheck]=true; renderQuests(); return; }
   if (D.qclaim) { claimQuest(+D.qclaim); return; }
+  if (D.qReward) { claimQuestReward(+D.qReward); return; }
   if (D.qDevComplete) { completeQuestFromDeveloper(+D.qDevComplete); return; }
   if (D.qback) { resetQuest(+D.qback); return; }
   if (D.quest!=null) {
@@ -3049,7 +2950,7 @@ document.addEventListener('click', e => {
 document.addEventListener('contextmenu', e => {
   e.preventDefault();
   if(swallowPanelClick)return;
-  if(e.target.closest('#inventory,#toolbar,[data-cell="inv"],[data-cell="tool"]'))return;
+  if(e.target.closest('#inventory,[data-cell="inv"],[data-cell="tool"]'))return;
   if(e.target.closest('.fx-viewport'))return;
  const questItem=e.target.closest('[data-quest-item]');if(questItem){RECIPE_QUERY.openFromElement(questItem,questItem.dataset.questItem,'uses');hideQtip();return;}
   const f=e.target.closest('[data-lookup-fluid]');if(f){RECIPE_QUERY.openFromElement(f,f.dataset.lookupFluid,'uses',{target:'fluid'});return;}
@@ -3079,7 +2980,6 @@ document.addEventListener('contextmenu',e=>{const input=e.target.closest('input'
 $('#quest-search').addEventListener('input',()=>renderQuestSearch());
 $('#quest-search').addEventListener('focus',()=>renderQuestSearch());
 $('#quest-search').addEventListener('keydown',e=>{
-  if(e.key==='Escape')$('#quest-search-results').hidden=true;
   if(e.key==='Enter'&&!$('#quest-search-results').hidden&&questSearchMatches.length){
     e.preventDefault(); jumpQuest(questSearchMatches[0].id);
   }
@@ -3110,13 +3010,6 @@ document.addEventListener('click',e=>{
   if(!e.target.closest('#questmarkers'))closeQuestMarkers();
   if(!e.target.closest('#questfinder'))$('#quest-search-results').hidden=true;
 });
-document.addEventListener('keydown',e=>{
-  if(e.key!=='Escape')return;
-  if(questMarkerSide){
-    const side=questMarkerSide;
-    closeQuestMarkers(); $('#questmarkers [data-quest-edge="'+side+'"]')?.focus({preventScroll:true});
-  }else if(qtipFor)hideQtip();
-});
 new ResizeObserver(renderQuestMarkers).observe($('#questlist'));
 
 /* 鼠标停在任务卡上 → 旁边冒一个需求浮层；挪到浮层上不关，方便指着看数字。 */
@@ -3142,7 +3035,21 @@ document.addEventListener('mouseout', e => {
   deferHideQtip();
 });
 $('#qtip').addEventListener('mouseleave',e=>{if(qtipFor&&e.relatedTarget&&qtipFor.contains(e.relatedTarget))return;deferHideQtip();});
-window.addEventListener('resize',()=>{if(qtipFor)placeQtip(qtipFor);});
+const questTip=$('#qtip');
+function fitVisibleQuestTip(){
+  if(qtipFor&&!questTip.hidden)placeQtip(qtipFor);
+}
+new ResizeObserver(fitVisibleQuestTip).observe(questTip);
+window.addEventListener('resize',fitVisibleQuestTip);
+questTip.addEventListener('toggle',e=>{
+  if(!qtipFor||questTip.hidden||!e.target.matches('.quest-following[open]'))return;
+  fitVisibleQuestTip();
+  const first=e.target.querySelector('[data-quest-jump]');
+  if(!first)return;
+  const tipBottom=questTip.getBoundingClientRect().top+(questTip.clientTop+questTip.clientHeight)*uiZoom();
+  const clipped=first.getBoundingClientRect().bottom-tipBottom;
+  if(clipped>0)questTip.scrollTop+=Math.ceil(clipped/uiZoom())+4;
+},true);
 $('#questlist').addEventListener('scroll', () => {
   questMarkerSide=null;
   renderQuestMarkers();
@@ -3199,14 +3106,25 @@ ITEM_DRAG.init({state:()=>S,save:save,icon:iconHtml,name:nameOf,swallow:()=>swal
 },commit:(result,from,to)=>{
   if(from&&from.type!=='cursor'&&to&&to.type!=='cursor'&&![from,to].some(r=>['structurePort','structureMaterial','structureUpgrade','cover','pipeCover','surfaceCover'].includes(r.type)))transferTip(result,result.operation||'移动');
   markInv();markDynamic();save();renderDyn();
-  FACTORY.refreshInventory(S,save);refreshFurnace();WORLD_PANELS.refreshDrag();PIPE_UI.refresh();if(window.EIO_UI)EIO_UI.refresh();
+  FACTORY.refreshInventory(S,save);WORLD_PANELS.refreshDrag();PIPE_UI.refresh();if(window.EIO_UI)EIO_UI.refresh();
   if(S.ui.page==='chest')renderChest();ITEM_DRAG.refresh();
 }});
 
-MANUAL_WORKBENCH_UI.init({state:()=>S,processor:CRAFTER,icon:iconHtml,name:nameOf,toast:message=>toastAt(null,message),changed:()=>{markInv();markDynamic();save();renderDyn();}});
+MANUAL_WORKBENCH_UI.init({state:()=>S,processor:CRAFTER,icon:iconHtml,name:nameOf,toolCell:toolCellHtml,stockVersion:()=>inventoryRevision,toast:message=>toastAt(null,message),changed:()=>{markInv();markDynamic();save();renderDyn();}});
 
- 
-SPACE_UI.init({state:()=>S,activity:id=>{const d=ACTIVITIES.definitions[id];openPicker('gather',id,d.name);renderDyn();},picker:()=>{const p=S.ui.pick;return p&&ACTIVITIES.definitions[p.id]?.planet===SPACEFLIGHT.planet(S)?pickerHtml(p):'';},save:save,closePopup:closePopup,name:nameOf,icon:iconHtml,have:craftHave,plan:craftPlan,stockVersion:craftStockRevision,craft:recipe=>make(recipe,1),toast:message=>toastAt(null,message),changed:()=>{markInv();markDynamic();save();renderDyn();},theme:applyTheme,navigationChanged:renderNav,navigate:page=>{closePopup();S.ui.page=page;applyView();save();},machine:id=>FACTORY.openDetail(id,S.fx,S,save),prepareCinema:()=>{closePopup();ITEM_DRAG.returnHeld();markInv();},landed:planet=>{markQuests();renderTop();toastAt(null,'已登陆'+planet.name);}});
+$('#catright').addEventListener('click',e=>{
+  const bookmark=e.target.closest('[data-craft-bookmark]');
+  if(bookmark){gotoCraftRecipe({id:bookmark.dataset.craftBookmark},{previewOnly:true});return;}
+  const toggle=e.target.closest('[data-craft-pane-toggle]');
+  if(!toggle)return;
+  const sidebar=$('#catright'),pane=toggle.dataset.craftPaneToggle;
+  if(sidebar.dataset.craftPane===pane)return;
+  sidebar.dataset.craftPane=pane;
+  sidebar.querySelectorAll('[data-craft-pane-toggle]').forEach(button=>button.setAttribute('aria-pressed',String(button===toggle)));
+});
+
+/* 左侧导航。顺序由用户定：世界 合成 仓库 农业 机器 产线 设置。发电并进「机器」页了。 */
+SPACE_UI.init({state:()=>S,activity:id=>{const d=ACTIVITIES.definitions[id];openPicker('gather',id,d.name);renderDyn();},picker:()=>{const p=S.ui.pick;return p&&ACTIVITIES.definitions[p.id]?.planet===SPACEFLIGHT.planet(S)?pickerHtml(p):'';},save:save,closePopup:closePopup,name:nameOf,icon:iconHtml,have:craftHave,plan:craftPlan,stockVersion:craftStockRevision,craft:recipe=>make(recipe,1),toast:message=>toastAt(null,message),changed:()=>{markInv();markDynamic();save();renderDyn();},theme:applyTheme,navigationChanged:renderNav,navigate:page=>{closePopup();S.ui.page=page;applyView();save();},machine:id=>FACTORY.openDetail(id,S.fx,S,save),prepareCinema:()=>{closePopup();ITEM_DRAG.returnHeld();markInv();},confirm:confirmBox,landed:planet=>{markQuests();renderTop();toastAt(null,'已登陆'+planet.name);}});
 const PAGES = [
   ['world', '世界'],
   ['craft', '合成'],
@@ -3222,6 +3140,10 @@ function renderNav() {
   const NAV_ICON = {world:'world',craft:'craft',chest:'store',agri:'leaf',line:'factory',space:'rocket',settings:'settings'};
   const toolManagement = $('#tool-dock .tool-management-button');
   if (!toolManagement.firstChild) toolManagement.innerHTML = UI_KIT.glyph('store', 17);
+  const shop = $('#task-currency-toggle');
+  shop.disabled = !SPACEFLIGHT.canNavigate(S,'shop');
+  if(S.ui.page==='shop')shop.setAttribute('aria-current','page');
+  else shop.removeAttribute('aria-current');
   $('#nav-pages').innerHTML = PAGES.map(([k, n]) => {
     const ic = UI_KIT.glyph(NAV_ICON[k],24);
     return '<button class="navbtn' + (S.ui.page === k ? ' on' : '') +
@@ -3263,22 +3185,28 @@ function applyView() {
   if(S.ui.page!=='craft')craftRenderRequest++;
   ITEM_DRAG.returnHeld();
   if(S.ui.page==='machine')S.ui.page='line';
-  if (!PAGES.some(([k]) => k === S.ui.page)) S.ui.page = 'world';
+  if (S.ui.page!=='shop' && !PAGES.some(([k]) => k === S.ui.page)) S.ui.page = 'world';
   if(S.ui.page!=='line')FACTORY.cancelPlace(S,save);
+  if(S.ui.page!=='world'&&!$('#page-world').hidden){
+    WORLD_MAP_UI.clearSelection();
+    if(S.ui.pick&&!S.ui.pick.popup)S.ui.pick=null;
+  }
   for (const [k] of PAGES) {
     const el = $('#page-' + k);
     if (el) el.hidden = k !== S.ui.page;
   }
+  $('#page-shop').hidden = S.ui.page !== 'shop';
   renderNav();
   applyTheme();
   switch (S.ui.page) {
     case 'agri':FARM_UI.render(S,save);break;
     case 'craft':
       $('#detail')._craftOrder=null;
-      renderTabs(); renderList(true); renderDetail(); renderHistory();MANUAL_WORKBENCH_UI.refresh();
+      renderTabs(); renderList(true); renderDetail(); renderHistory(); renderCraftBookmarks(); MANUAL_WORKBENCH_UI.refresh();
       break;
     case 'chest':
       renderChest();
+      MANUAL_WORKBENCH_UI.refresh();
       break;
     case 'machine':
       renderWorkshop();
@@ -3288,6 +3216,14 @@ function applyView() {
       break;
     case 'space':
       SPACE_UI.mount();
+      break;
+    case 'shop':
+      TASK_SHOP_UI.open(S, {name: nameOf, icon: baseIconHtml, received: () => {
+        markInv();
+        markQuests();
+        save();
+        renderDyn();
+      }});
       break;
     case 'settings':
       renderSettings();
@@ -3307,14 +3243,14 @@ function doMake(k, times, ri) {
   if (n) {
     // make reports committed bag/warehouse receipts and merges repeated gains.
     markInv(); markDynamic(); markQuests(); save();
-    renderDetail();
     renderDyn();          // 合成历史立刻刷新，不用等下一次 tick
+    if (S.ui.page === 'craft') renderList(true);
   }
 }
 
 function clickCell(kind, i) {
   if (kind === 'tool') {
-    // 工具墙 -> 拿回物品栏（耐久和材质跟着走）
+    // 工具墙 -> 拿回物品栏
     const c = S.tools[i];
     if (!c) return;
     const result=ITEM_CURSOR.quick(S,{type:'tool',slot:i},[{type:'bag',group:true}].concat(S.chests.map((_,box)=>({type:'chest',box,group:true}))));
@@ -3346,7 +3282,7 @@ function addToFurnace(f, i, k, src, kind,n) {
   const result=COMMANDS.loadFurnace(S,f,k,src,kind,furCap(f),n);
   result.k=k;transferTip(result,'填入');if(!result.ok)return;
   markDynamic(); markInv(); save();
-  openFurnace(i);
+  WORLD_PANELS.furnace(i);
 }
 
 /* --- 开始动作（选数量在界面上选，不弹浏览器窗口）--- */
@@ -3363,31 +3299,24 @@ function openPicker(type, id, name) {
 function pickerGo() {
   const p = S.ui.pick;
   if (!p||!ITEM_DRAG.returnHeld()) return;
-  const available=pickerLimit(p);if(!available){toastAt(null,'没有可安排的剩余数量');return;}p.n=Math.max(1,Math.min(p.n,available));
+  const source=p.type==='gather'?ACTIVITIES.definitions[p.id]:null;
+  const limit=source?.queueLimit?.(S),available=limit?.max??pickerLimit(p);if(!available){toastAt(null,limit?.text||'没有可安排的剩余数量');return;}p.n=Math.max(1,Math.min(p.n,available));
   if (p.type === 'gather') {
-    const source=ACTIVITIES.definitions[p.id];
-    if(source?.cycleLimit||source?.repeatable===false){
+    if(source?.cycleLimit||source?.queueLimit||source?.repeatable===false){
       const gate=ACTIVITIES.available(S,source);
       if(!gate.ok){toastAt(null,({LOCATION:'先发现可挑战地点',SUPPLIES:'库存需要熟食',TOOL:'需要物品栏或工具墙中的近战工具或剑',DIMENSION:'先开通该维度入口'})[gate.code]||'条件未满足');return;}
     }
-    const repeat=!!p.repeat&&p.id!=='village_search'&&ACTIVITIES.canRepeat(source);
+    const repeat=!!p.repeat&&ACTIVITIES.canRepeat(source);
     startAct({ type: 'gather', src: p.id, target: repeat?Number.MAX_SAFE_INTEGER:p.n, repeat, done: 0, prog: 0 });
-  } else if(p.type==='mine'){const i=S.veins.findIndex(v=>v.id===p.id);if(i>=0)startMine(i,p.n);
+  } else if(p.type==='mine'){
+    if(!MINING.start(S,S.veins.find(v=>v.id===p.id),p.n))return;
+    save();
   } else {
     if(!WORLD_DISCOVERY.startSurvey(S,p.dim,p.n))return;
     save();
   }
   S.ui.pick = null;
   markDynamic();
-}
-
-function startMine(i,quantity) {
-  const v = S.veins[i];
-  if (!v) return;
-  if (v.left <= 0) { S.veins.splice(i, 1); markDynamic(); return; }
-  quantity=Math.min(quantity||MINING.remaining(v),MINING.remaining(v));if(quantity<1){toastAt(null,'该矿脉的剩余矿种均已排除');return;}
-  S.ui.pick = null;
-  startAct({ type: 'mine', veinId:WORLD_DISCOVERY.veinId(S,v), vi: i, veinName: v.name, vein: v, prog: 0, done:0, target:quantity||v.left, vol:quantity||v.left });
 }
 
 /* ============================ 主循环 ============================ */
@@ -3399,25 +3328,28 @@ function invSig() {
 }
 
 let overflowCount=0;
-COMMANDS.configure({onDiscard:(state,rows)=>{overflowCount+=rows.reduce((n,p)=>n+p.discarded,0);},createStack:(k,n)=>isTool(k)?Object.assign(newTool(k,null),{n:n}):{k:k,n:n}});
+COMMANDS.configure({onDiscard:(state,rows)=>{overflowCount+=rows.reduce((n,p)=>n+p.discarded,0);},createStack:craftedStack});
 function reportOverflow(){if(!overflowCount)return;const n=overflowCount;overflowCount=0;toastAt(null,'库存已满，已丢弃 '+n+' 个物品');const last=S.msgs[0];if(last?.k==='物品丢失'&&Math.floor(S.env.elapsed||0)-last.t<60){last.n=(last.n||0)+n;last.s='库存已满，已丢弃 '+last.n+' 个物品';}else{S.msgs.unshift({t:Math.floor(S.env.elapsed||0),k:'物品丢失',n,s:'库存已满，已丢弃 '+n+' 个物品'});if(S.msgs.length>MSG_MAX)S.msgs.length=MSG_MAX;S.msgNew++;}markMsgs();}
 function simulationPresentation(state,result){
   if(state!==S)return;
   let worldChanged=false;
   for(const effect of result.effects){
-    const a=effect.action,tool=effect.item,event=effect.event;
+    const a=effect.action;
     if(effect.type==='space-unlocked'){logMsg('航天',effect.text);toastAt(null,effect.text);markInv();markQuests();}
     else if(effect.type==='ae-order-completed'){const r=effect.target;logMsg('ME合成完成',(r.kind==='fluid'?FLUID_PRESENTATION.name(r.key):nameOf(r.key))+' ×'+r.amount.toLocaleString()+(r.kind==='fluid'?' mB':'')+' 已存入ME网络');}
     else if(effect.type==='world-updated')worldChanged=true;
-    else if(effect.type==='gain'){markInv();if(!document.hidden)for(const p of effect.result.produced||[])gainTip(p.k,p.toBag,p.toWarehouse);}
+    else if(effect.type==='warehouse-updated')markInv();
+    else if(effect.type==='gain'){markInv();if(!document.hidden)for(const p of effect.result.produced||[])gainTip(p.k,p.toBag,p.toWarehouse,p.toDrops||0);}
     else if(effect.type==='empty-plunder'){if(!document.hidden)toastAt(null,'啥也没搜刮到');}
-    else if(effect.type==='tool-broken')logMsg('工具',toolLabel(tool)+' 用坏了。');
-    else if(effect.type==='tinker-tool'){
-      if(event.leveled)logMsg('工具升级',toolLabel(tool)+' 升至 '+event.level+' 级'+(event.modifiers?'，获得 '+event.modifiers+' 个强化槽。':'。'));
-      if(event.boosted)logMsg('工具提升',toolLabel(tool)+' 的采矿熟练度提升，挖掘等级 +1（现为 '+event.harvestLevel+'）。');
-      if(event.broken)logMsg('工具损坏',toolLabel(tool)+' 已损坏，可在工具装配台修理。');
+    else if(effect.type==='action-finished'){
+      if(a.type==='mine'){
+        const reason={FILTERED:'剩余矿种已排除',ORE_HARVEST_LIMIT:'当前的镐无法采掘剩余矿石'}[a.blocked];
+        logMsg('动作完成',actName(a)+'，已采掘 '+(a.done||0)+' 块'+(reason?'，'+reason:''));
+      }else{
+        const reason={CONTAINER:'没有可用空容器',LOCATION:'没有可挑战的地点',DONE:'已经击败过',DISCOVERED:'已经找到末地要塞'}[a.blocked];
+        logMsg('动作完成',actName(a)+'，已完成 '+(a.done||0)+' 次'+(a.complete&&reason?'，'+reason:''));
+      }
     }
-    else if(effect.type==='action-finished')logMsg('动作完成',actName(a)+'，已完成 '+(a.done||0)+' 次'+(a.blocked==='CONTAINER'?'，没有可用空容器，已结束':''));
     else if(effect.type==='action-waiting')logMsg('动作等待',actName(a)+'：'+actFrac(a,0).txt);
   }
   if(worldChanged&&!document.hidden)WORLD_UI.refresh(S);
@@ -3433,6 +3365,7 @@ function driveSimulation(){
 }
 function tick(){
   const now=Date.now();if(!document.hidden){if(S.ui.page==='line'&&FACTORY.refreshOpen&&(Math.floor(now/500)!==Math.floor((window.__lastOpenRefresh||0)/500))){window.__lastOpenRefresh=now;try{FACTORY.refreshOpen(S,save);}catch(_){}}syncEnv();checkQuests(now);renderDyn();if(S.ui.page==='agri')FARM_UI.refresh(S,save);lastSim=performance.now();}
+  if(!document.hidden&&S.ui.page==='shop')TASK_SHOP_UI.updateClock();
   if(Math.floor(now/1000)!==tick._s){tick._s=Math.floor(now/1000);save({skipUnchanged:true});}
 }
 
@@ -3472,6 +3405,7 @@ function checkQuests(now) {
 
 /* 只负责"状态变了要重画哪一块"。进度条的宽度交给 rAF 平滑更新。 */
 function renderDyn() {
+  VEIN_SURVEY_UI.refresh(S);
   if(window.WORLD_SITES_UI)WORLD_SITES_UI.refresh();
   if(window.GRID_FURNACE)GRID_FURNACE.refresh();
   if(window.LINE_STORAGE_UI)LINE_STORAGE_UI.refresh();if(window.TRASH_SINKS_UI)TRASH_SINKS_UI.refresh();
@@ -3483,16 +3417,14 @@ function renderDyn() {
   if (dirty.dyn || dirty.slot) { if(S.ui.page==='world'){renderSlot(); renderWorldRight();}renderTop();
                                  dirty.dyn = dirty.slot = false; }
   if (dirty.list) { if(S.ui.page==='craft')renderList(); dirty.list = false; }
-  if (dirty.inv) { renderInv();if(S.ui.page==='chest')renderChest();renderTop();dirty.inv = false;
+  if (dirty.inv) { renderInv();if(S.ui.page==='chest')renderChest();dirty.inv = false;
                    dirty.detail = true; }   // 原料变了，配方排序和格子上的"有/缺"都得跟着变
   if (dirty.detail) { if(S.ui.page==='craft')renderDetail(); dirty.detail = false; }
   if (dirty.history) { if(S.ui.page==='craft')renderHistory(); dirty.history = false; }
   if (dirty.quests) { renderQuests(); dirty.quests = false; }
   if (dirty.msgs) { renderMsgs(); dirty.msgs = false; }
-  refreshFurnace();
   WORLD_PANELS.refresh();
-  TINKER_WORKSTATIONS_UI.refresh();
-  SMELTERY_UI.refresh();
+  TINKERS_WORKSHOP_UI.refresh();
   TRAVEL_UI.refresh();
   SPACE_UI.refresh();
 }
@@ -3501,33 +3433,17 @@ function renderDyn() {
  * 模拟由在线调度器按50ms游戏tick结算，200ms回调只刷新界面与保存。
  * rAF只读取统一时钟的插值，不修改任何生产进度。 */
 let lastSim = 0;
-function raf() {
+function raf(now=performance.now()) {
   const a = S.act;
   const extra = FACTORY.interpolationSeconds();
 
   if (a) {
     const f = actFrac(a, extra);
     const pct = (Math.max(0, Math.min(1, f.pct)) * 100).toFixed(2) + '%';
-    const slotBar = $('#slot .slotrow .bar > i');
-    if (slotBar) slotBar.style.width = pct;
-    const slotTxt = $('#slot [data-p]');
-    if (slotTxt) slotTxt.textContent = f.txt;
-    const topBar = $('#topslot .bar > i');
-    if (topBar) topBar.style.width = pct;
-    const topTxt = $('#topslot .dim');
-    if (topTxt) topTxt.textContent = f.txtS;
+    ACTION_QUEUE_UI.animate(S,a,pct,now);
   }
 
-  S.furs.forEach((fu, i) => {
-    const p = FURNACES.state(fu).progress;
-    const w = (p * 100).toFixed(2) + '%';
-    // 世界里那一格下面的小进度条
-    const cell = document.querySelector('[data-furbar="' + i + '"] > i');
-    if (cell) cell.style.width = w;
-    // 点开的那台炉子浮窗里的进度条
-    const win = document.querySelector('[data-furwinbar="' + i + '"] > i');
-    if (win) win.style.width = w;
-  });
+  WORLD_PANELS.animateFurnace();
 
   requestAnimationFrame(raf);
 }
@@ -3543,10 +3459,10 @@ function showErr(msg, persistent) {
     d.id = '__err';
     d.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:30000;' +
       'background:#3a1d1f;color:#ffd9d9;border-top:2px solid #e0656b;' +
-      'padding:8px 42px 8px 12px;font:12px/1.5 monospace;white-space:pre-wrap;' +
+      'padding:8px 42px 8px 12px;font:var(--ui-font-support)/1.5 monospace;white-space:pre-wrap;' +
       'max-height:25%;overflow:auto;transition:opacity .16s';
     d.dataset.itemControls='true';
-    const close=document.createElement('button');close.type='button';close.textContent='×';close.setAttribute('aria-label','关闭错误提示');close.style.cssText='position:absolute;right:9px;top:5px;background:transparent;border:0;color:inherit;font-size:22px;cursor:pointer';
+    const close=document.createElement('button');close.type='button';close.textContent='×';close.setAttribute('aria-label','关闭错误提示');close.style.cssText='position:absolute;right:9px;top:5px;background:transparent;border:0;color:inherit;font-size:var(--ui-font-heading);cursor:pointer';
     close.onclick=()=>{clearTimeout(errorDismissTimer);clearTimeout(errorFadeTimer);d.remove();};d.appendChild(close);
     const text=document.createElement('div');text.className='error-details';d.appendChild(text);
     d.addEventListener('pointerdown',e=>e.stopPropagation());d.addEventListener('click',e=>e.stopPropagation());
@@ -3565,10 +3481,17 @@ window.addEventListener('unhandledrejection', e =>
 
 /* ============================ 启动 ============================ */
 
+function initSaveUi(beforeSwitch) {
+  SAVE_SLOTS_UI.init({session:SAVE_SESSION,beforeSwitch,canExport:canExportSave,exportSlot:downloadSave,
+    confirmRemove:(name,remove)=>confirmBox('删除存档',
+      '<p>「<b class="saves-delete-name">'+esc(name)+'</b>」的进度将永久删除。</p>','删除',remove,'取消'),
+  });
+}
+
 async function boot() {
   try {
     if(SAVE_SESSION&&!(await SAVE_SESSION.ready)){
-      SAVE_SLOTS_UI.init({session:SAVE_SESSION,beforeSwitch:()=>true});
+      initSaveUi(()=>true);
       showErr('此存档已在另一个页面打开。关闭那个页面后刷新，或在右上角切换存档。',true);return;
     }
     await boot0();
@@ -3581,14 +3504,18 @@ async function boot() {
 }
 
 async function boot0() {
-  SAVE_SLOTS_UI.init({session:SAVE_SESSION,beforeSwitch:()=>{if(loadFailure)return true;SPACE_UI.dismiss();closePopup();TRASH.dismiss();FACTORY.cancelPlace(S,save);ITEM_DRAG.returnHeld();return save();}});
+  initSaveUi(()=>{if(loadFailure)return true;SPACE_UI.dismiss();closePopup();TRASH.dismiss();FACTORY.cancelPlace(S,save);ITEM_DRAG.returnHeld();return save();});
   const had = loadSave();
+  if (!had && !loadFailure) {
+    POOR_ORE_SEARCHES.prepareNewSave(S);
+    QUEST_BOOK_SAVE.prepare(S);
+  }
   if (window.UI_STATE) { UI_STATE.register(); UI_STATE.restore(S); }
   if(loadFailure)throw Error('原存档加载失败，已保留且停止自动覆盖：'+loadFailure.message);
   FACTORY.ensure(S);
   FACTORY.configureTiming(S);
   // Bind JEI only after save loading has restored its state and developer policy.
-  JEI.init(S,save);
+  JEI.init(S,save,renderCraftBookmarks);
   RECIPE_QUERY.setNavigator(request=>JEI.open(request));
   window.addEventListener('beforeunload', save);
   S.t = Date.now();
@@ -3603,8 +3530,10 @@ async function boot0() {
   if (!S.chests.length) {
     S.chests.push({ name: '箱子1', slots: new Array(CHEST_SLOTS).fill(null) });
   }
+  liveSaveReady=true;
   applyZoom();
   APPEARANCE.init(S,save);
+  TASK_CURRENCY_UI.init();
   // applyView builds the visible page. Other pages build their current content
   // on navigation, so startup does not construct all warehouse slots offscreen.
   applyView();
@@ -3669,18 +3598,26 @@ boot();
     var z = uiZoom();
     var vw = (document.documentElement.clientWidth || window.innerWidth || 1280) / z;
     var vh = (document.documentElement.clientHeight || window.innerHeight || 900) / z;
+    var r = el?.getBoundingClientRect();
+    var action = el?.dataset.tipSide === 'left';
+    var left = action && r.left/z >= 150;
+    b.classList.toggle('tip-action', action);
+    if (action) {
+      var room = left ? r.left/z-12 : vw-r.right/z-12;
+      b.style.setProperty('--tip-room', (room >= 138 ? room : vw-8) + 'px');
+      b.style.setProperty('--tip-entry', left ? '7px' : '-7px');
+    }
     var w = b.offsetWidth, h = b.offsetHeight;
     var x, y;
-    if (el && el.getBoundingClientRect) {
+    if (r) {
       // 贴着物品右边、垂直居中
-      var r = el.getBoundingClientRect();
-      x = r.right / z + 6;
+      x = left ? r.left/z-w-8 : r.right/z+6;
       y = r.top / z + r.height / z / 2 - h / 2;
     } else {
       x = px / z + 12;
       y = py / z - h / 2;
     }
-    if (x + w > vw - 4) x = x - w - 12;          // 右边放不下就翻到左边
+    if (x + w > vw - 4) x = action ? vw-w-4 : x-w-12;
     if (y < 4) y = 4;
     if (y + h > vh - 4) y = vh - h - 4;
     b.style.left = Math.max(2, x) + 'px';
@@ -3706,28 +3643,46 @@ boot();
     }
     if (!s) { if (box) box.hidden = true; return; }
     var b = ensure();
-    // 机器顺手把正面贴图也摆出来（透视看形状，正面看面板）
-    var target=window.RECIPE_KEYS&&RECIPE_KEYS.target(el,S),key=target&&target.target==='item'?target.key:el.getAttribute('data-item'),face=key&&!FRONT_FACES.isometric(key)&&GD.faceIcons&&GD.faceIcons[key],extra=key&&window.ITEM_DESCRIPTIONS?ITEM_DESCRIPTIONS.get(key):'',machineCard=el.closest('.fx-m[data-uid]'),machine=machineCard&&ENTITIES.get(S,machineCard.dataset.uid);
-    var slotNode=window.ITEM_DRAG&&el.closest(ITEM_DRAG.selector),slotRef=slotNode&&ITEM_DRAG.ref(slotNode),slotEndpoint=slotRef&&ITEM_TRANSFER.endpoint(S,slotRef),stackDescription=slotEndpoint&&slotEndpoint.get&&ITEM_DESCRIPTIONS.stack(slotEndpoint.get());if(stackDescription)extra+=(extra?'\n':'')+stackDescription;
-    if(machine&&machine.note){if(s.endsWith('\n'+machine.note))s=s.slice(0,-machine.note.length-1);extra+=(extra?'\n':'')+machine.note;}
-    b.innerHTML=(face?'<img class="tipface" src="'+face+'" alt="">':'')+'<span class="tip-content"><span>'+esc(s).replace(/\n/g,'<br>')+'</span>'+(extra?'<small>'+esc(extra).replace(/\n/g,'<br>')+'</small>':'')+'</span>';
+    var extra='';
+    if(!el.hasAttribute('data-tip-plain')){
+      var port=el.getAttribute('data-tip-port'),target=window.RECIPE_KEYS&&RECIPE_KEYS.target(el,S);
+      var key=port||(target&&target.target==='item'?target.key:el.getAttribute('data-item'));
+      extra=key&&window.ITEM_DESCRIPTIONS?ITEM_DESCRIPTIONS.get(key,!!port):'';
+      var machineCard=el.closest('.fx-m[data-uid]'),machine=machineCard&&ENTITIES.get(S,machineCard.dataset.uid);
+      var slotNode=window.ITEM_DRAG&&el.closest(ITEM_DRAG.selector),slotRef=slotNode&&ITEM_DRAG.ref(slotNode),slotEndpoint=slotRef&&ITEM_TRANSFER.endpoint(S,slotRef);
+      var stack=slotEndpoint?.get?.(),container=FLUID_CONTAINER_ITEMS.inspect(S,stack);
+      if(container&&!container.cell)s=nameOf(stack.k)+'\n'+FLUID_PRESENTATION.storageText(container.fluid,container.amount,container.capacity);
+      var stackDescription=ITEM_DESCRIPTIONS.stack(stack);if(stackDescription)extra+=(extra?'\n':'')+stackDescription;
+      if(machine&&machine.note){if(s.endsWith('\n'+machine.note))s=s.slice(0,-machine.note.length-1);extra+=(extra?'\n':'')+machine.note;}
+    }
+    b.innerHTML='<span class="tip-content"><span>'+esc(s).replace(/\n/g,'<br>')+'</span>'+(extra?'<small>'+esc(extra).replace(/\n/g,'<br>')+'</small>':'')+'</span>';
     b.hidden = false;
     place(el);
   }
 
-  function owner(node){if(!node||!node.closest)return null;var cell=node.closest('[data-cell="inv"],[data-cell="tool"],[data-cslot],[data-workbench-slot],[data-workbench-result]');return cell&&(cell.hasAttribute('data-tip')||cell.hasAttribute('title'))?cell:node.closest('[title],[data-tip]');}
-  document.addEventListener('mouseover', function (e) {
-    var t = e.target;
-    var el = owner(t);
-    if (el === cur) return;
+  function owner(node){
+    if(!node?.closest)return null;
+    var cell=node.closest('[data-cell="inv"],[data-cell="tool"],[data-cslot],[data-workbench-slot],[data-workbench-result]');
+    if(cell&&(cell.hasAttribute('data-tip')||cell.hasAttribute('title')))return cell;
+    var el=node.closest('[title],[data-tip],[data-tip-for]');
+    return el?.dataset.tipFor?document.getElementById(el.dataset.tipFor):el;
+  }
+  function follow(el,immediate){
     hide();
-    if (!el || !(el.getAttribute('data-tip') || el.getAttribute('title'))) return;
+    if(!el||!(el.getAttribute('data-tip')||el.getAttribute('title')))return;
+    cur=el;
+    changes.observe(el,{attributes:true,attributeFilter:['data-tip','data-tip-side','title','data-item','data-tip-port']});
+    if(immediate)show(el);
+    else timer=setTimeout(function(){if(cur===el)show(el);},40);
+  }
+  document.addEventListener('mouseover', function (e) {
+    var el = owner(e.target);
+    if (el === cur) return;
     px = e.pageX != null ? e.pageX : e.clientX;
     py = e.pageY != null ? e.pageY : e.clientY;
-    cur = el;
-    changes.observe(el, {attributes:true, attributeFilter:['data-tip','title','data-item']});
-    timer = setTimeout(function () { if (cur === el) show(el); }, 40);
+    follow(el,false);
   }, true);
+  document.addEventListener('tooltiprefresh',function(e){follow(owner(e.target),true);},true);
 
   document.addEventListener('mouseout', function (e) {
     var el = owner(e.target);
@@ -3737,7 +3692,12 @@ boot();
   }, true);
 
   document.addEventListener('mousedown', hide, true);
-  document.addEventListener('scroll', hide, true);
+  function followAction() {
+    if (cur?.dataset.tipSide !== 'left' || !cur.matches(':hover')) { hide(); return; }
+    if (box && !box.hidden) place(cur);
+  }
+  document.addEventListener('scroll', followAction, true);
+  window.addEventListener('resize', followAction);
   window.addEventListener('blur', hide);
 })();
 

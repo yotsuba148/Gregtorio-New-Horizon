@@ -5,6 +5,7 @@
  {
   "id": 77,
   "name": "工业高炉时代",
+  "reading": true,
   "pre": [
    88
   ],
@@ -270,7 +271,11 @@
  records.forEach(function(record){
   var q=byId.get(record.id);if(!q){q={id:record.id};GD.quests.push(q);byId.set(q.id,q);}
   Object.assign(q,chapter,{name:record.name,pre:record.pre.slice(),desc:record.desc,items:[]});
-  GD.questRules.rules[q.id]={pre:record.pre.slice(),preLogic:'AND',taskLogic:'AND',resolved:true,groups:[{id:'structure-kit',type:'retrieval',ignoreNBT:true,items:kit(record.controllers)}]};
+  if(record.reading&&!q.icon)q.icon=record.controllers[0];
+  var goal=record.reading
+   ? {id:'0:10',type:'checkbox',items:[]}
+   : {id:'structure-kit',type:'retrieval',ignoreNBT:true,items:kit(record.controllers)};
+  GD.questRules.rules[q.id]={pre:record.pre.slice(),preLogic:'AND',taskLogic:'AND',resolved:true,groups:[goal]};
  });
  [1212,3090,2936,950061,950062,950063,1200].forEach(function(id){var q=byId.get(id);if(q)Object.assign(q,chapter);});
  var crystal=byId.get(1687);if(crystal)crystal.desc='用铕和精致的绿宝石或精致的橄榄石，在高压釜中制造晶体芯片原料，再用激光蚀刻机加工。\n\n工业高压釜可以在主世界完成这道工序。使用单方块高压釜时，需要超净间和低重力环境。';

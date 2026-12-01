@@ -8,7 +8,40 @@
  function normalizeCover(c){if(c&&(c.type==='pump'||c.type==='conveyor'))c.allowOpposite=!!c.allowOpposite;return c;}
  function ensure(m){if(!m.covers)m.covers={};Object.keys(m.covers).forEach(function(side){var c=m.covers[side],d=c&&spec(c.k);if(d){Object.keys(d).forEach(function(k){if(k!=='passItems'&&k!=='passFluids'||c[k]==null)c[k]=d[k];});c.side=+side;if(!c.mode)c.mode='export';normalizeCover(c);}});return m.covers;}
  function canAttach(m,side,d=DEFS.of(m.k)){if(!d)return true;if(d.supportsCovers===false)return false;if(d.generator&&!d.multiblock&&side===(m.outFace==null?1:m.outFace))return false;if(d.transformer&&root.POWER_TRANSFORMER)return root.POWER_TRANSFORMER.acceptsCover(m,d,side);return true;}
+ var conveyor={type:'conveyor',name:'传送带',key:'gregtech:gt.metaitem.01@32630'};
+ var pump={type:'pump',name:'电动泵',key:'gregtech:gt.metaitem.01@32610'};
+ var itemCovers=[conveyor],fluidCovers=[pump],combinedCovers=[conveyor,pump],noOptions=[];
+ var portMounts=new WeakMap(),noMounts=Object.freeze({});
+ function portOptions(s){
+  if(!s||s.me)return noOptions;
+  if(s.type==='itemIn'&&s.itemIn||s.type==='itemOut'&&s.itemOut)return itemCovers;
+  if(s.type==='fluidIn'&&s.fluidIn&&s.externalFluidIn!==false||s.type==='fluidOut'&&s.fluidOut)return fluidCovers;
+  return s.type==='outputAssembly'&&s.itemOut&&s.fluidOut?combinedCovers:noOptions;
+ }
+ function portMode(s,cover){
+  if(!cover||!portOptions(s).some(function(option){return option.type===cover.type;}))return null;
+  return s.type==='itemIn'||s.type==='fluidIn'?'import':'export';
+ }
+ function portCover(s,k){
+  var cover=k&&spec(k),mode=portMode(s,cover);
+  return mode?Object.assign({},cover,{mode:mode}):null;
+ }
+ function mountedPort(p,s,side){
+  if(!p.coverKey)return noMounts;
+  var cached=portMounts.get(p);
+  if(cached&&cached.key===p.coverKey&&cached.spec===s&&cached.side===side)return cached.mounts;
+  var cover=portCover(s,p.coverKey),mounts=cover?{[side]:cover}:noMounts;
+  portMounts.set(p,{key:p.coverKey,spec:s,side:side,mounts:mounts});
+  return mounts;
+ }
+ function portHint(s,cover){
+  if(!cover)return '放入'+portOptions(s).map(function(option){return option.name;}).join('或');
+  var rate=cover.kind==='fluid'?(cover.rate*20).toLocaleString('zh-CN')+' mB/s':
+   (cover.maxStacks*20/cover.period).toLocaleString('zh-CN',{maximumFractionDigits:2})+' 组/s';
+  return (cover.mode==='import'?'输入 ':'输出 ')+rate;
+ }
  function applies(m,side,cover){
+  if(m._port)return side===m._side&&portMode(MULTIBLOCKS.spec(m._port.k),cover)===cover.mode;
   var d=DEFS.of(m.k);
   return canAttach(m,side,d)&&(!d?.coverApplies||d.coverApplies(cover));
  }
@@ -34,5 +67,5 @@
  function configure(m,side,values){return configureCover(ensure(m)[side],values);}
  function turns(c,tick){var period=c.period||20;return Math.max(0,Math.floor(tick/period)-Math.floor(Math.max(0,tick-5)/period))*(c.maxStacks||1);}
  function accepts(k){var d=spec(k);return !!d&&(d.type==='pump'||d.type==='conveyor');}
- root.MACHINE_COVERS={accepts:accepts,canAttach:canAttach,applies:applies,pruneInstalled:pruneInstalled,register:register,spec:spec,ensure:ensure,normalizeCover:normalizeCover,set:set,configure:configure,configureCover:configureCover,turns:turns};
+ root.MACHINE_COVERS={accepts:accepts,canAttach:canAttach,applies:applies,pruneInstalled:pruneInstalled,register:register,spec:spec,ensure:ensure,normalizeCover:normalizeCover,set:set,configure:configure,configureCover:configureCover,turns:turns,portOptions:portOptions,portCover:portCover,portHint:portHint,mountedPort:mountedPort};
 })(typeof window!=='undefined'?window:globalThis);

@@ -6,8 +6,7 @@
  var source={id:'mine_obsidian',name:'开采黑曜石',dim:'overworld',scene:'岩壁洞穴',icon:key,breakBlock:key,time:WORK_TIME.breakTicks(key,null)/20,
   out:[[key,1]],toolTypes:['pick'],requiredHarvestLevel:level,effortTimeIsIdleDesign:false,
   outputDescription:'熔岩池边缘的天然黑曜石 ×1',
-  requirementDescription:function(S){return '需要挖掘等级 '+level+' 的镐'+(MINING.findPick(S,level)?'，工具可用':'，当前工具不足');},
-  check:function(S){return MINING.findPick(S,level)?{ok:true}:{ok:false,code:'HARVEST_LEVEL'};}};
+  requirementDescription:function(S){return '装备挖掘等级 '+level+' 或以上的镐'+(MINING.findPick(S,level)?'，已满足':'');}};
  GD.sources.push(source);ACTIVITIES.register(source);
  [
   {id:'mine_end_stone',name:'挖末地石',dim:'end',key:'minecraft:end_stone@0'},

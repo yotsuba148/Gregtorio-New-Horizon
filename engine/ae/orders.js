@@ -115,6 +115,7 @@
       tasks: plan.steps.map(function(t) {
         return {
           pattern: t.pattern,
+          returned: TX.clone(t.pattern.returned || []),
           inputPlan:TX.clone(t.inputPlan||null),
           batches: t.batches,
           dispatched: 0,
@@ -167,6 +168,8 @@
       ok: false,
       code: 'WAITING_OUTPUT'
     };
+    if(t.returned?.length&&j.flights.some(function(f){return f.task===taskIndex;}))
+      return {ok:false,code:'WAITING_OUTPUT'};
     if (j.failure) return {
       ok: false,
       code: j.failure.code
@@ -199,6 +202,7 @@
         virtual: TX.clone(t.pattern.virtual),
         outputs: TX.clone(t.pattern.outputs),
         reusable: TX.clone(t.pattern.reusable),
+        returned: TX.clone(t.returned || []),
         gridKeys: Array.isArray(t.pattern.gridKeys) ? t.pattern.gridKeys.slice(0, 9) : null,
       recipeBatches: t.pattern.recipeBatches || 1
       };
@@ -209,12 +213,14 @@
     };
     var flights = TX.clone(j.flights);
     var pending=TX.clone(t.pattern.outputs).filter(function(r){return accepted.feeding||!accepted.fakeFinal||R.identity(r)!==R.identity(j.target);});
+    if(accepted.craftReceiver)pending=R.merge(pending.concat(packet.returned));
     if(pending.length)flights.push({
       id: token,
       task: taskIndex,
       configurationDelivered:true,
       port: port.id,
       pending: pending,
+      ...(accepted.craftReceiver?{craftReceiver:accepted.craftReceiver}:{}),
       ...(accepted.feeding?{feeding:true}:{})
     });
     tx.stage(ST.properties(j.id + ':dispatch', j, ['sequence', 'flights']), {
@@ -237,7 +243,7 @@
       token: token
     };
   };
-  Engine.prototype.collect = function(cpuId, token, source, resources) {
+  Engine.prototype.collect = function(cpuId, token, source, resources, returned) {
     resources=R.merge(resources.map(R.normalize));
     if(!resources.length)return{ok:false,code:'EMPTY'};
     var c=AE_STATE.cpu(this.state,cpuId),j=c&&c.order,
@@ -245,8 +251,8 @@
     if(!flight||flight.feeding)return{ok:false,code:'TOKEN'};
     if(!ST.remove(flight.pending,resources))return{ok:false,code:'UNEXPECTED_OUTPUT'};
     var tx=this.network.transaction(),targetId=R.identity(j.target),
-      finals=resources.filter(function(r){return R.identity(r)===targetId;}),
-      intermediate=resources.filter(function(r){return R.identity(r)!==targetId;});
+      finals=returned?[]:resources.filter(function(r){return R.identity(r)===targetId;}),
+      intermediate=returned?resources:resources.filter(function(r){return R.identity(r)!==targetId;});
     if(!ST.remove(source.resources(tx.read(source)),resources))return{ok:false,code:'MISSING'};
     var stored=this.network.insertRaw(tx,c.node,finals,source.storage);
     if(stored.code)return stored;
@@ -315,6 +321,14 @@
       flights: j.flights.length
     };
   };
+  function cancelPending(S,cpu) {
+    var returned=AE_RELAY_DELIVERY.refund(S,cpu);
+    if(!returned.ok)return returned;
+    cpu.order.status='cancelling';
+    cpu.order.flights=[];
+    cpu.order.tasks=[];
+    return {ok:true};
+  }
   Engine.prototype.cancel = function(cpuId) {
     var c = root.AE_STATE.cpu(this.state, cpuId);
     if(c&&!c.order&&c.planTarget){this.clearPlan(c);return {ok:true,complete:true};}
@@ -322,11 +336,8 @@
       ok: false,
       code: 'ORDER'
     };
-    var returned=AE_RELAY_DELIVERY.refund(this,c);
+    var returned=cancelPending(this.state,c);
     if(!returned.ok)return returned;
-    c.order.status = 'cancelling';
-    c.order.flights = [];
-    c.order.tasks = [];
     this.record({
       kind: 'cancel',
       cpu: c.id,
@@ -359,6 +370,7 @@
     return {code: 'WAITING_DISPATCH'};
   }
   root.AE_ORDERS = {
+    cancelPending: cancelPending,
     Engine: Engine,
     phase: phase
   };

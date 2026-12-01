@@ -15,13 +15,19 @@
  var plant=B.basic({id:'chemicalplant',name:'埃克森美孚化工厂',meta:998,map:'gtpp.recipe.fluidchemicaleactor',pattern:['sssss','scccs','sppps','smmms','ssCss'],parts:function(v){return [part(shells[Math.min(7,v.shell||0)],92),part('gregtech:gt.blockcasings@'+Math.min(9,v.machine||0),57),part('gregtech:gt.blockcasings5@'+Math.min(4,v.coil||0),27),part('gregtech:gt.blockcasings2@'+(12+Math.min(3,v.pipe||0)),18)];},minCasing:70,defaultPorts:[71,81,51,61,31030],
   upgrades:[B.variants('shell','主机壳',shells.map(function(k){return GD.items[k]||k;}),function(i){return [part(shells[i],85)];}),B.variants('machine','等级外壳',Array.from({length:10},function(_,i){return DEFS.tagOf(i);}),function(i){return [part('gregtech:gt.blockcasings@'+i,57)];}),B.coilUpgrade(27),B.variants('pipe','工艺管道',['青铜','钢','钛','钨钢'],function(i){return [part('gregtech:gt.blockcasings2@'+(12+i),18)];})],
   allowed:function(m,f,s){return !s.steamComponent&&['energy','itemIn','itemOut','fluidIn','fluidOut','catalyst'].includes(s.type);},limits:function(m,list){return list.filter(function(p){return MULTIBLOCKS.spec(p.k).type==='catalyst';}).length<=1;},
-  capability:function(m,c,errors){if(MULTIBLOCKS.ports(m).some(function(p){var s=MULTIBLOCKS.spec(p.k);return !s.aux&&s.tier>grade(m,'machine')&&grade(m,'machine')<9;}))errors.push('仓室等级高于等级外壳');c.definition={maxParallel:2*(1+grade(m,'pipe'))};c.durationMultiplier=2/(1+grade(m,'coil'));}
+  capability:function(m,c,errors){var limit=grade(m,'machine'),port,tier=limit;
+   if(limit<9)for(var installed of MULTIBLOCKS.ports(m)){
+    var spec=MULTIBLOCKS.spec(installed.k);
+    if(!spec.aux&&spec.tier>tier){port=installed;tier=spec.tier;}
+   }
+   if(port)errors.push((GD.items[port.k]||port.k)+'要求等级外壳至少为 '+DEFS.tagOf(Math.min(9,tier)));c.definition={maxParallel:2*(1+grade(m,'pipe'))};c.durationMultiplier=2/(1+grade(m,'coil'));}
  });
  plant.materialKey=function(m,c,ch){return ch==='m'?'gregtech:gt.blockcasings@'+grade(m,'machine'):ch==='p'?'gregtech:gt.blockcasings2@'+(12+grade(m,'pipe')):null;};
  plant.recipeRequirements=[{label:'主机壳等级',code:'CAPABILITY',required:function(r){return r.extra&&r.extra.metadata&&r.extra.metadata.chemplant_casing_tier||0;},available:function(m){return grade(m,'shell');}}];
- function catalyst(m,k){for(var p of B.counted(m,'catalyst'))for(var i=0;i<p.items.length;i++){var s=p.items[i];if(s&&C.baseKey(s.k)===C.baseKey(k)&&((s.catalystDamage||0)<50))return {p:p,index:i,stack:s};}return null;}
+ var catalystLifetime=50;
+ function catalyst(m,k){for(var p of B.counted(m,'catalyst'))for(var i=0;i<p.items.length;i++){var s=p.items[i];if(s&&C.baseKey(s.k)===C.baseKey(k)&&(s.dmg||0)<catalystLifetime)return {p:p,index:i,stack:s};}return null;}
  plant.prepareRecipe=function(m,r,options){var required=(r.req||[]).find(function(p){return catalystKeys.has(C.baseKey(p.k));});if(!required)return r;var at=catalyst(m,required.k);if(!at)return error('CATALYST','催化剂仓内缺少所需催化剂');var next=copy(r),s=copy(at.stack),seed={value:m.catalystRandomState||1234567},chance=1-.2*grade(m,'pipe'),broken=false;
-   for(var n=0;n<(options.recipeCopies||options.parallel);n++)if(random(seed,10000000)<chance*10000000){s.catalystDamage=(s.catalystDamage||0)+1;if(s.catalystDamage>=50){broken=true;break;}}
+   for(var n=0;n<(options.recipeCopies||options.parallel);n++)if(random(seed,10000000)<chance*10000000){s.dmg=(s.dmg||0)+1;if(s.dmg>=catalystLifetime){broken=true;break;}}
   next.req=next.req.filter(function(p){return !catalystKeys.has(C.baseKey(p.k));});next.nativeCatalyst={portUid:at.p.uid,index:at.index,stack:broken?null:s,seed:seed.value};if(broken){next.out=next.out.concat([part('miscutils:item.BasicAgrichemItem@13',1)]);next.nativeSpentHardware=[part('miscutils:item.BasicAgrichemItem@13',1)];}return next;
  };
  plant.commitBatch=function(m,r,j){var p=r.nativeCatalyst;if(!p)return;MULTIBLOCKS.byUid(m,p.portUid).items[p.index]=copy(p.stack);m.catalystRandomState=p.seed;if(r.nativeSpentHardware)j.spentHardware=copy(r.nativeSpentHardware);};
@@ -56,7 +62,7 @@
  function tickRadiation(m){B.counted(m,'radiation').forEach(function(p){p.radioTimer=(p.radioTimer||0)+1;if(p.radioMass>0&&p.radioTimer>=p.radioDecay){p.radioTimer=0;p.radioMass--;if(!p.radioMass)p.radioSv=0;}if(!(p.radioMass>0)){var s=p.items[0],data=s&&radioMaterials[C.canonicalKey(s.k)];if(data){p.radioSv=data[0];p.radioMass=data[1];p.radioDecay=Math.max(1,decayTicks(data[0]));p.radioTimer=0;s.n--;if(!s.n)p.items[0]=null;}}});}
  ENGINE.registerBehavior('biovat_processor',{passiveTick:tickRadiation,tick:function(m,ctx){return ENGINE.batch.tick(m,ctx.world);}});
  RESOURCE_UI.registerPanel('biovat_culture',function(host,m){var p=document.createElement('p');p.className='dim';host.appendChild(p);host._refresh=function(){p.textContent='实际辐射 '+sievert(m)+' Sv；菌种、玻璃等级与配方辐射要求分别校验。保持唯一输出仓接近半满可提高原生流体增益，增加的产物仍消耗相应原料。';};host._refresh();});
- AUX_INVENTORIES.register('catalyst',{accepts:function(s){return catalystKeys.has(C.baseKey(s.k));},capacity:function(){return 1;},locked:function(m){return !!m.job;},label:function(s){return 50-(s.catalystDamage||0);},prepare:function(v,S){if(v&&!v.instanceUid){S.itemInstanceSeq=(S.itemInstanceSeq||0)+1;return Object.assign({},v,{n:1,instanceUid:'catalyst:'+S.itemInstanceSeq,catalystDamage:v.catalystDamage||0});}return v;}});
+ AUX_INVENTORIES.register('catalyst',{accepts:function(s){return catalystKeys.has(C.baseKey(s.k));},capacity:function(){return 1;},locked:function(m){return !!m.job;},label:function(s){return catalystLifetime-(s.dmg||0);},prepare:function(v,S){if(v&&!v.instanceUid){S.itemInstanceSeq=(S.itemInstanceSeq||0)+1;return Object.assign({},v,{n:1,instanceUid:'catalyst:'+S.itemInstanceSeq});}return v;}});
  AUX_INVENTORIES.register('radiation',{accepts:function(s){return !!radioMaterials[C.canonicalKey(s.k)];},extraHtml:function(m,p){return '<label class="mb-radiation-shield">屏蔽 <input type="number" min="0" max="100" step="1" data-mb-shield="'+p.uid+'" value="'+(p.coverage||0)+'"> %</label><p>当前 '+sievert(m)+' Sv，剩余质量 '+(p.radioMass||0)+'</p>';}});
  function auxAccepts(kind,s,index){return AUX_INVENTORIES.accepts(kind,s,index);}
  function auxHtml(m,p){return AUX_INVENTORIES.html(m,p);}

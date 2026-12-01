@@ -14,7 +14,7 @@
   if(!d)return make('error',m,'缺少设备定义');
   if(MACHINE_CONTROL.controlled(d)){
    if(m.workStopped&&m.workStopReason&&codes[m.workStopReason.code])return make(codes[m.workStopReason.code],m,m.workStopReason.text);
-   if(m.workStopped||!MACHINE_CONTROL.allowed(m,d)&&!m.job)return make('off',m,'玩家已关闭机器');
+   if(m.workStopped||!MACHINE_CONTROL.allowed(m,d)&&!m.job)return make('off',m,'关机');
   }else if(code==='DISABLED')code=null;
   if(d.requiresStructure&&!(m.structure&&m.structure.formed))return make('structure',m,m.structure?.errors?.[0]||'结构未完成');
   var modeFailure=!m.job&&root.MACHINE_MODES&&MACHINE_MODES.ready(m);

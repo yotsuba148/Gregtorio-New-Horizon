@@ -16,20 +16,9 @@
   margin-bottom: 10px;
 }
 #gregtorio-nursery .fx-board-strip { height: 40px; }
-#gregtorio-nursery .gn-field-create {
-  position: absolute;
-  top: calc(100% + 4px);
-  right: 0;
-  z-index: 2;
-  padding: 7px;
-  background: var(--panel);
-  border: 1px solid var(--ui-edge);
-  border-radius: 5px;
-}
-#gregtorio-nursery .gn-field-create input { min-width: 0; max-width: 100%; }
 #gregtorio-nursery h2 {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--ui-font-body);
   line-height: 1.25;
 }
 #gregtorio-nursery .gn-layout {
@@ -133,7 +122,7 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-size: clamp(8px, 22cqw, 13px);
+  font-size: var(--ui-font-body);
   font-weight: 600;
   line-height: 1.15;
 }
@@ -147,14 +136,14 @@
   border-radius: 6px;
   box-shadow: 0 2px 5px #0003;
 }
-#gregtorio-nursery .gn-detail h2 { margin-bottom: 7px; }
+#gregtorio-nursery .gn-detail h2 { margin-bottom: 7px; font-size: var(--ui-font-heading); }
 #gregtorio-nursery .gn-layers { display: grid; gap: 4px; }
 #gregtorio-nursery .gn-layer {
   display: grid;
   grid-template-columns: 48px minmax(0, 1fr);
   align-items: center;
   gap: 6px;
-  font-size: 13px;
+  font-size: var(--ui-font-body);
 }
 #gregtorio-nursery .gn-layer select,
 #gregtorio-nursery .gn-action {
@@ -167,7 +156,7 @@
   border: 1px solid var(--btn-bd);
   border-radius: 5px;
   font: inherit;
-  font-size: 12px;
+  font-size: var(--ui-font-support);
 }
 #gregtorio-nursery .gn-controls {
   display: grid;
@@ -177,6 +166,29 @@
 }
 #gregtorio-nursery .gn-action { white-space: nowrap; }
 #gregtorio-nursery .gn-action:disabled { opacity: .5; }
+#gregtorio-nursery .gn-traits {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  margin: 6px 0 0;
+  text-align: center;
+}
+#gregtorio-nursery .gn-traits > div {
+  display: grid;
+  place-content: center;
+  gap: 2px;
+  height: 38px;
+  background: var(--btn-bg);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+}
+#gregtorio-nursery .gn-traits dt { font-size: var(--ui-font-support); }
+#gregtorio-nursery .gn-traits dd {
+  margin: 0;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
 @container agripage (max-width: 755px) or (max-height: 490px) {
   #gregtorio-nursery .gn-layout {
     --row-offset: 1;

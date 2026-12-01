@@ -13,7 +13,7 @@
  function dungeon(id,name,icon,rocketTier,bonus){
   var schematic=schematics.find(function(s){return s.tier===rocketTier;});
   if(!schematic)throw Error('Missing rocket schematic for '+id);
-  return {id:id,name:name,icon:icon,time:180,combat:true,limit:1,
+  return {id:id,name:name,icon:icon,time:180,combat:true,limit:1,outputOverflow:'drops',
    out:[[schematic.item,1]].concat(bonus||[]),unlock:schematic.knowledge,unlockText:'已解锁T'+rocketTier+'火箭'};
  }
  root.SPACEFLIGHT_CONTENT={quest:2744,home:'earth',initialDestination:'moon',schematics:schematics,mission:mission,dungeon:dungeon,equipment:[{k:'GalacticraftCore:item.oxygenMask@0',n:1},{k:'GalacticraftCore:item.oxygenGear@0',n:1},{k:'GalacticraftCore:item.parachute@0',alternatives:Array.from({length:16},function(_,i){return'GalacticraftCore:item.parachute@'+i;}),n:1}],rockets:[
@@ -27,7 +27,7 @@
    returnFilm:{src:'media/apollo11-return-720.mp4',duration:180.503991,countdown:0},
    mission:mission('first_moon',1),
    actions:[
-    {id:'moon_dirt',name:'挖月球泥土',time:2,out:[['GalacticraftCore:tile.moonBlock@3',1]]},
+    {id:'moon_dirt',name:'挖月球泥土',time:2,out:[['GalacticraftCore:tile.moonBlock@3',1],['GalacticraftCore:tile.moonBlock@5',1]]},
     {id:'moon_stone',name:'开采月球石头',time:3,toolTypes:['pick'],conditions:{tool:['pick']},out:[['GalacticraftCore:tile.moonBlock@4',1]]},
     {id:'moon_meteor',name:'寻找陨铁',time:30,toolTypes:['pick'],conditions:{tool:['pick']},out:[['GalacticraftCore:item.meteoricIronRaw@0',1]]},
     dungeon('moon_dungeon','月球地牢','GalacticraftCore:tile.moonBlock@14',2)
@@ -35,13 +35,17 @@
    legacy:{mission:'first_moon',landed:'landed',landings:'landings',stationTrips:'moonTrips'},
    source:'https://github.com/GTNewHorizons/Galacticraft/blob/master/src/main/java/micdoodle8/mods/galacticraft/core/GalacticraftCore.java#L283'}
  ]};
- GD.craft.filter(function(r){return r.station==='nasa';}).forEach(function(r){r.rocketTier=1;});
-// 只保留无货仓的默认火箭：带铁箱货仓的配方不参与
-GD.craft=GD.craft.filter(function(r){return !(r.station==='nasa'&&(r.slots||[]).some(function(s){return /BlockIronChest/.test(s[0]||'');}));});
-// 原版 SchematicTier1Rocket.getRequiredItem() 返回空，部署工作台即可组装。
- var parts=[['GalaxySpace:item.ModuleLander2@0',1],['GalaxySpace:item.RocketControlComputer@2',1],['GalaxySpace:item.ModuleSmallFuelCanister@0',3],['GalacticraftCore:item.noseCone@0',1],['GalacticraftMars:item.null@3',10],['GalacticraftCore:item.engine@0',2],['GalacticraftCore:item.rocketFins@0',4],['GalacticraftCore:item.engine@1',2]];
- [null].forEach(function(chest,i){
-  var slots=parts.flatMap(function(p){return Array.from({length:p[1]},function(){return[p[0]];});});if(chest)slots.push([chest]);
-  GD.craft.push({id:'craft:nasa_t2:'+i,out:'GalacticraftMars:item.spaceshipTier2@'+i,n:1,slots:slots,shapeless:true,width:0,height:0,flags:{station:'nasa',stationSlots:32},source:'native:GalaxySpace1.1.121:RocketRecipes',station:'nasa',rocketTier:2,research:'space:rocket:t2'});
+ var nasaLegacyTiers=GD.craft.filter(function(r){return r.station==='nasa';});
+ var legacyRecipes=nasaLegacyTiers.filter(function(r){return CONTENT.item(r.out)?.meta>0;});
+ var t1Aliases=Object.fromEntries(legacyRecipes.map(function(r){return [r.id,1];}));
+ GD.craft=GD.craft.filter(function(r){
+  if(r.station!=='nasa')return true;
+  if(CONTENT.item(r.out)?.meta!==0||(r.slots||[]).some(function(s){return /BlockIronChest/.test(s[0]||'');}))return false;
+  r.rocketTier=1;
+  return true;
  });
+ SPACEFLIGHT_CONTENT.legacyNasaRecipes=Object.assign(t1Aliases,{'craft:nasa_t2:1':2,'craft:nasa_t2:2':2,'craft:nasa_t2:3':2});
+ var parts=[['GalaxySpace:item.ModuleLander2@0',1],['GalaxySpace:item.RocketControlComputer@2',1],['GalaxySpace:item.ModuleSmallFuelCanister@0',3],['GalacticraftCore:item.noseCone@0',1],['GalacticraftMars:item.null@3',10],['GalacticraftCore:item.engine@0',2],['GalacticraftCore:item.rocketFins@0',4],['GalacticraftCore:item.engine@1',2]];
+ var slots=parts.flatMap(function(p){return Array.from({length:p[1]},function(){return[p[0]];});});
+ GD.craft.push({id:'craft:nasa_t2:0',out:'GalacticraftMars:item.spaceshipTier2@0',n:1,slots:slots,shapeless:true,width:0,height:0,flags:{station:'nasa',stationSlots:32},source:'native:GalaxySpace1.1.121:RocketRecipes',station:'nasa',rocketTier:2,research:'space:rocket:t2'});
 })(typeof window!=='undefined'?window:globalThis);

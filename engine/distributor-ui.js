@@ -28,12 +28,12 @@
   });
   var bodySide=[0,1,2,3].find(function(direction){return !faces.some(function(face){return face.side===direction;});});
   var neighbor=interfaces[side],otherSides=Object.keys(interfaces).map(function(direction){return directions[direction];}).join('、');
-  var hint=neighbor?(neighbor.aligned?'已对准 ME 二合一接口':'将 ME 二合一接口朝向控制器'):
+  var hint=neighbor?(neighbor.aligned?'':'将 ME 二合一接口朝向控制器'):
    otherSides?'ME 二合一接口在'+otherSides+'侧':'将 ME 二合一接口贴在接料面';
   return '<div class="distribution-inlet-options"><div class="distribution-compass" role="group" aria-label="接料面">'+cells.join('')+
    '<span class="distribution-controller" data-tip="分料器控制器">'+FACTORY.face(m.k,28)+'</span>'+
    '<span class="distribution-body" data-direction="'+bodySide+'" data-tip="分料器机身">'+FACTORY.face(DISTRIBUTOR_CONTENT.casing,20)+'</span></div>'+
-   '<div class="distribution-inlet-status"><strong>接料面朝'+directions[side]+'</strong><span'+(neighbor&&neighbor.aligned?' class="aligned"':'')+'>'+hint+'</span></div></div>';
+   '<div class="distribution-inlet-status"><strong>接料面朝'+directions[side]+'</strong><span>'+hint+'</span></div></div>';
  }
  function mount(host,m,S,save){
   if(!host)return;
@@ -63,7 +63,6 @@
   UI_KIT.patch(host,controls+'<div class="distribution-heading"><strong>待分发</strong><span>物品</span><span>流体</span></div><div class="distribution-buffer">'+rows+'</div>'+nav);
  }
  var profile=STRUCTURES.profiles.ordered_distributor;
- profile.faceHtml=function(m,id){if(id.split(',')[1]!=='0')return;return '<div class="distribution-inlet">在下方选择接料面</div>';};
  profile.faceHint=function(m,f){var cell=f.id.split(',');return cell[1]==='0'?'控制器外侧':cell[2]==='2'?'此处不安装仓室':'第 '+cell[1]+' 段';};
  ENGINE.behaviors.ordered_distributor.mount=mount;
 })(typeof window!=='undefined'?window:globalThis);

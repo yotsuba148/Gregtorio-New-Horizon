@@ -53,7 +53,7 @@
  function count(S,p,g){
   var conf=g||{ignoreNBT:true};
   var it=C.item(p.k);
-  if(it&&!p.ore&&!p.nbt&&it.meta!==32767){
+  if(it&&!p.ore&&!p.nbt&&it.meta!==32767&&!PICK_PROGRESSION.picks.has(it.k)){
    var index=indexFor(S);
    if(index)return index.get(it.id+'@'+it.meta)||0;
   }
@@ -97,7 +97,7 @@
  function displayKey(S,p,g,staticOnly){var key=C.canonicalKey(p.k);if(staticOnly||!p.ore)return key;var owned=inventory(S).find(function(s){return matches(p,s,g);});return owned?C.canonicalKey(owned.k):key;}
  function label(p){return p.ore==='bedWood'?'任意颜色的床':null;}
  GD.quests.forEach(function(q){var r=rule(q);q.pre=r.pre.slice();});
- root.QUESTS={registerTask:registerTask,taskInfo:taskInfo,observe:observe,progress:progress,achieved:achieved,data:data,rule:rule,ready:ready,groups:groups,met:met,count:count,groupMet:groupMet,matches:matches,withSnapshot:withSnapshot,status:status,complete:complete,canCompleteFromDeveloper:canCompleteFromDeveloper,completeFromDeveloper:completeFromDeveloper,overview:overview,displayKey:displayKey,label:label};
+ root.QUESTS={migrateAchievements:migrateAchievements,registerTask:registerTask,taskInfo:taskInfo,observe:observe,progress:progress,achieved:achieved,data:data,rule:rule,ready:ready,groups:groups,met:met,count:count,groupMet:groupMet,matches:matches,withSnapshot:withSnapshot,status:status,complete:complete,canCompleteFromDeveloper:canCompleteFromDeveloper,completeFromDeveloper:completeFromDeveloper,overview:overview,displayKey:displayKey,label:label};
 })(typeof window!=='undefined'?window:globalThis);
 
 STATE_SCHEMA.register("quests",["quests", "qever", "questAchievements", "questChecks"]);

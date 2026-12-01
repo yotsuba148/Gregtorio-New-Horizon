@@ -13,7 +13,7 @@
   m.outs=outputs;if(m.installedItems)delete m.installedItems.pipeColumn;m.pumpFieldId=null;m.pumpClock=0;return{ok:true,moved:p?p.n:0};}
  function bind(S,m,id){if(!definition(m))return{ok:false,code:'MACHINE'};if(m.location&&m.location.kind==='world-site'&&id&&id!==m.location.siteId)return{ok:false,code:'SOURCE'};if(!id)return retract(m);var f=field(S,id);if(!f)return{ok:false,code:'SOURCE'};if(root.TRAVEL&&!TRAVEL.can(S,f.dim))return{ok:false,code:'DIMENSION'};if(!(f.remaining>0))return{ok:false,code:'DEPLETED'};if(m.pumpFieldId===id)return{ok:true,moved:0};var r=retract(m);if(!r.ok)return r;m.pumpFieldId=id;return r;}
  function install(m,f){var old=column(m),held=old?old.n:0;if(old&&old.k!==rules.miningPipe)return false;var need=f.depth-held;if(need<=0)return true;
-  var plan=TX.planIngredients(m.ins,[{k:rules.miningPipe,n:need}],function(r,s){return !TX.isInstance(s)&&C.canonicalKey(s.k)===r.k;});if(!plan)return false;
+  var plan=TX.planIngredients(m.ins,[{k:rules.miningPipe,n:need}],function(r,s){return !TX.isInstance(s)&&C.canonicalKey(s.k)===r.k;},true);if(!plan)return false;
   m.ins=plan.remaining;if(!m.installedItems)m.installedItems={};m.installedItems.pipeColumn={k:rules.miningPipe,n:f.depth};return true;
  }
  function tick(m,ctx){var S=ctx.state,d=ctx.definition,f=S&&field(S,m.pumpFieldId);if(!f)return fail(m,'SOURCE','先在世界寻找原油泉，再选择抽取地点');if(root.TRAVEL&&!TRAVEL.can(S,f.dim))return fail(m,'DIMENSION','尚未开通液池所在维度');if(!(f.remaining>0))return fail(m,'DEPLETED','液池已抽干，可回收采矿管道');if(m.eu<d.energyPerDraw)return fail(m,'ENERGY','每次抽取需要 '+d.energyPerDraw+' EU');

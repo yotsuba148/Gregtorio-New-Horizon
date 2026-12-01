@@ -20,7 +20,7 @@
   if(!m.structure||!m.structure.formed)return{ok:false,code:'STRUCTURE',text:'需要建造锅炉结构'};
   if(!MACHINE_CONTROL.allowed(m,d))return{ok:false,code:'DISABLED',text:'已关机'};
   var data=r.nativeBoiler;if(data.kind==='solid'&&!solid(r.in[0].k,d.largeBoiler.power))return{ok:false,code:'FUEL',text:'燃料热值不足此锅炉要求'};
-  var items=TX.planIngredients(m.ins,r.in,function(p,s){return !s.entityUid&&C.matches(p.k,s.k);},!!(root.MULTIBLOCKS&&MULTIBLOCKS.live(m))),fluids=TX.planDrain(m.tanksIn,r.fin);
+  var items=TX.planIngredients(m.ins,r.in,function(p,s){return !s.entityUid&&C.matches(p.k,s.k);},true),fluids=TX.planDrain(m.tanksIn,r.fin);
   if(!items||!fluids)return{ok:false,code:items?'FLUID_INPUT':'ITEM_INPUT',text:'燃料不足'};
   var out=data.container?[{k:data.container,n:1}]:[];
   if(!MULTIBLOCK_OUTPUT.items(m,out,d))return{ok:false,code:'ITEM_OUTPUT',text:'燃料容器输出已满'};

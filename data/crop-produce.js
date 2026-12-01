@@ -92,6 +92,5 @@ GD.cropsNH.produce = {
   "IC2:itemDust@1": ["Clay Dust",null],
   "cropsnh:hempHurd@0": ["切碎的汉麻秆芯","produce-cropsnh-hempHurd-0.png"],
   "cropsnh:sulfurDopedGalvaniaResidue@0": ["掺硫锌叶混合物","produce-cropsnh-sulfurDopedGalvaniaResidue-0.png"],
-  "cropsnh:sulfurDopedPlumbiliaResidue@0": ["掺硫铅叶残留物","produce-cropsnh-sulfurDopedPlumbiliaResidue-0.png"],
-  "cropsnh:reinforcedSpade@0": ["强化铲子","produce-cropsnh-reinforcedSpade-0.png"]
+  "cropsnh:sulfurDopedPlumbiliaResidue@0": ["掺硫铅叶残留物","produce-cropsnh-sulfurDopedPlumbiliaResidue-0.png"]
 };

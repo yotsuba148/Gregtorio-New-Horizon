@@ -1,4 +1,4 @@
-/* 单方块变压器窗口：只有两个操作——升压/降压、特殊面。其余三面由模式推出来。 */
+/* 单方块变压器窗口。高电流型号另外提供满档和半档。 */
 (function (root) {
   'use strict';
 
@@ -28,6 +28,10 @@
       '<button class="btn tf-mode-btn' + (up ? '' : ' on') + '" data-tf-mode="down" style="min-width:72px">降压</button>' +
       '<button class="btn tf-mode-btn' + (up ? ' on' : '') + '" data-tf-mode="up" style="min-width:72px">升压</button>' +
       '</div>' +
+      (d.transformer.half ? '<div class="io-side-toolbar">' +
+        '<button class="btn tf-mode-btn' + (!m.tfHalf ? ' on' : '') + '" data-tf-current="full" aria-pressed="' + !m.tfHalf + '">满档</button>' +
+        '<button class="btn tf-mode-btn' + (m.tfHalf ? ' on' : '') + '" data-tf-current="half" aria-pressed="' + !!m.tfHalf + '">半档</button>' +
+        '</div>' : '') +
       '<div class="tf-readout">' + readout(faces, v) + '</div>' +
       '</div>';
 
@@ -35,7 +39,7 @@
     if (root.UI_KIT && UI_KIT.patch) UI_KIT.patch(host, h); else host.innerHTML = h;
 
     host.onclick = function (e) {
-      var node = e.target.closest('[data-tf-side],[data-tf-mode]');
+      var node = e.target.closest('[data-tf-side],[data-tf-mode],[data-tf-current]');
       if (!node) return;
       e.preventDefault();
       e.stopPropagation();
@@ -43,7 +47,10 @@
         FACTORY.setFace(m.uid, +node.dataset.tfSide, S, save);
         return;
       }
-      if (node.dataset.tfMode === m.tfMode || !POWER_TRANSFORMER.setMode(m, d, node.dataset.tfMode).ok) return;
+      if (node.dataset.tfCurrent) {
+        var half = node.dataset.tfCurrent === 'half';
+        if (half === !!m.tfHalf || !POWER_TRANSFORMER.setHalf(m, d, half).ok) return;
+      } else if (node.dataset.tfMode === m.tfMode || !POWER_TRANSFORMER.setMode(m, d, node.dataset.tfMode).ok) return;
       if (save) save();
       FACTORY.refreshOpen(S, save);
     };
@@ -58,7 +65,9 @@
 
   function readout(faces, v) {
     function sides(list) { return list.map(function (side) { return names[side]; }).join('、') + '侧'; }
-    return '输入 ' + v.inVolt + ' V ' + v.inAmps + ' A（' + sides(faces.inputs) +
+    var input = v.ratedInAmps + ' A';
+    if (v.ratedInAmps !== v.inAmps) input += '（最多 ' + v.inAmps + ' A）';
+    return '输入 ' + v.inVolt + ' V ' + input + '（' + sides(faces.inputs) +
       '），输出 ' + v.outVolt + ' V ' + v.outAmps + ' A（' + sides(faces.outputs) + '）';
   }
 

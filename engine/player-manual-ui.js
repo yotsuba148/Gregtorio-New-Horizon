@@ -3,6 +3,11 @@
   const opener = document.getElementById('player-manual-open');
   const dialog = document.getElementById('player-manual');
   const list = document.getElementById('player-manual-list');
+  const credits = document.getElementById('player-credits');
+
+  document.getElementById('player-credits-open').addEventListener('click', () => {
+    if (!credits.open) credits.showModal();
+  });
 
   opener.addEventListener('click', () => {
     if (dialog.open) return;

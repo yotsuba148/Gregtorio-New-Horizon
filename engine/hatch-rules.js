@@ -16,6 +16,7 @@
   laserSource:'激光源仓',neutronAccelerator:'中子加速器',neutronSensor:'中子传感器',
   catalyst:'催化剂仓',milling:'研磨球仓',radiation:'放射仓',outputAssembly:'输出总成'};
  var ordinary=['energy','itemIn','itemOut','fluidIn','fluidOut'];
+ var reasons={energyHatchLimit:'能源仓数量超过上限',energyHatchVoltage:'能源仓电压等级不一致'};
  function isOrdinary(s){return ordinary.includes(s.type);}
  function takesPower(s){return s.type==='energy'||s.powerInput===true;}
  function label(s,itemName){
@@ -30,8 +31,13 @@
    var rule=requirements[role],min=typeof rule==='number'?rule:rule.min||0;
    var label=rule.label||names[role],count=specs.filter(function(s){return s&&has(s,role)&&(!rule.matches||rule.matches(s));}).length;
    if(count<min)errors.push('缺少'+label+(min-count>1?' ×'+(min-count):''));
-   if(rule.max!=null&&count>rule.max)errors.push(label+'多装了 '+(count-rule.max)+' 个');
+   if(rule.max!=null&&count>rule.max)errors.push(role==='energy'?reasons.energyHatchLimit:label+'多装了 '+(count-rule.max)+' 个');
   });
  }
- root.HATCH_RULES={roles:roles,has:has,allows:allows,check:check,label:label,isOrdinary:isOrdinary,takesPower:takesPower};
+ function checkEnergyVoltage(ports,errors){
+  if(ports.length<2)return;
+  var voltage=MULTIBLOCKS.spec(ports[0].k).voltage;
+  if(ports.some(function(p){return MULTIBLOCKS.spec(p.k).voltage!==voltage;}))errors.push(reasons.energyHatchVoltage);
+ }
+ root.HATCH_RULES={roles:roles,has:has,allows:allows,check:check,checkEnergyVoltage:checkEnergyVoltage,label:label,isOrdinary:isOrdinary,takesPower:takesPower};
 })(typeof window!=='undefined'?window:globalThis);

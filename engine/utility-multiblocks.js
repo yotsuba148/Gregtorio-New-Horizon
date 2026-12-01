@@ -29,7 +29,7 @@
   definition:{behavior:'algae_pond',storedFluidFields:{algaeWaterMb:'water'},inputIsolationFixed:false,energyCapacity:0,startEnergy:0,volt:0,noOverclock:true,maxParallel:2,uiPanels:['algae_pond']},
   allowed:function(m,f,s){return !s.steamComponent&&['itemIn','itemOut','fluidIn'].includes(s.type);},
   portRequirements:{fluidIn:{min:1,label:'进水仓'},itemOut:1},
-  capability:function(m,c,errors){var ins=B.counted(m,'fluidIn');if(ins.some(function(p){return MULTIBLOCKS.spec(p.k).tier<variant(m,'floor');}))errors.push('进水仓等级低于底板');c.voltage=0;c.power=0;}
+  capability:function(m,c,errors){var ins=B.counted(m,'fluidIn');if(ins.some(function(p){return MULTIBLOCKS.spec(p.k).tier<variant(m,'floor');}))errors.push('进水仓至少需要 '+DEFS.tagOf(variant(m,'floor')));c.voltage=0;c.power=0;}
  });
  algae.onDisassemble=function(m){m.algaeWaterMb=0;};
  algae.materialKey=function(m,c,ch){return ch==='s'?'miscutils:gtplusplus.blockcasings.2@15':null;};

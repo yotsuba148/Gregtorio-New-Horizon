@@ -5,11 +5,23 @@
  function register(key,id,name,behavior,map,slots,fin,fout,shape,build,extra){var d=Object.assign({key:key,cat:id,cn:name,tag:'RC多方块',tier:0,volt:0,maxRecipeEUt:0,behavior:behavior,recipeMap:map,slots:slots,fluidInputTanks:fin,fluidOutputTanks:fout,energyCapacity:0,startEnergy:0,amperage:0,autoItems:true,autoFluids:true,multiblock:true,requiresStructure:true,structureProfile:id,noOverclock:true,controlCircuit:false},extra||{});GD.extraMachineDefinitions.push(d);GD.machines.cats.push({id:id,cn:name,slots:slots,tiers:[{t:0,k:key,name:name,tag:'RC多方块'}]});STRUCTURES.register({id:id,key:key,name:name,fields:[],build:build});MULTIBLOCKS.registerShape(id,Object.assign({builtin:true,builtinFaces:true},shape));var p=STRUCTURES.profiles[id];p.showStructure=true;return p;}
  var advancedKey='Railcraft:machine.alpha@12',ovenKey='Railcraft:machine.alpha@3';
  rules.rcBlastRecipes.forEach(function(row,i){var a=row['BlastFurnaceRecipe.input'],b=row['BlastFurnaceRecipe.output'];C.registerRecipe({id:'native:rcblast:'+i,map:'railcraft:blastfurnace',in:[{k:a.id+'@'+a.damage,n:a.count||1}],out:[{k:b.id+'@'+b.damage,n:b.count||1}],eut:0,durationTicks:row['BlastFurnaceRecipe.cookTime'],nbtSensitive:!!row['BlastFurnaceRecipe.matchNBT'],provenance:{file:'railcraft_blastFurnace.jsonl',record:i,nativeUnit:'ticks'}});});
- var advanced=register(advancedKey,'advancedcoke','RC高级焦炉','rc_advanced_coke','railcraft:blastfurnace',{in:2,out:1,fluid:0},[],[],{w:3,h:4,cx:1,cy:2},function(){return {parts:[{k:advancedKey,n:33}],power:0};});
+ var advanced=register(advancedKey,'advancedcoke','RC高级焦炉','rc_advanced_coke','railcraft:blastfurnace',{in:2,out:1,fluid:0},[],[],{w:3,h:4,cx:1,cy:2},function(){return {parts:[{k:advancedKey,n:33}],power:0};},{preserveItemSlots:true});
  advanced.help='完整炉体34块，原料与燃料分别放置；产物从所选出口输出。';
  advanced.onDisassemble=function(m){m.rcBurnTicks=0;};
  var blastFuelKeys=new Set(['Thaumcraft:ItemResource@0','Railcraft:fuel.coke@0','Railcraft:cube@0','minecraft:coal@0','minecraft:coal@1','minecraft:coal_block@0'].map(function(k){return C.canonicalKey(k);}));
  function blastFuel(k){return blastFuelKeys.has(C.canonicalKey(k))?FURNACES.fuelTicks(k):0;}
+ function migrateAdvancedFuelSlot(S){
+  (S.fx&&S.fx.machines||[]).forEach(function(m){
+   if(m.k!==advancedKey||!m.ins||m.ins[1])return;
+   var fuel=m.ins[0];
+   if(!fuel||!blastFuel(fuel.k))return;
+   // If fuel is also a recipe input, only a failed first tick proves it was displaced.
+   var stoppedOnIgnition=m.job&&m.job.progressTicks===0&&m.workStopReason?.code==='FUEL';
+   if(!stoppedOnIgnition&&C.candidates('railcraft:blastfurnace',[fuel],[]).length)return;
+   m.ins[0]=null;
+   m.ins[1]=fuel;
+  });
+ }
  ENGINE.registerBehavior('rc_advanced_coke',{acceptsItemAt:function(m,k,index){return index===1?blastFuel(k)>0:index===0&&C.candidates('railcraft:blastfurnace',[{k:k,n:1}],[]).length>0;},acceptsItem:function(m,k){return blastFuel(k)>0||C.candidates('railcraft:blastfurnace',[{k:k,n:1}],[]).length>0;},tick:function(m,ctx){
   if(!m.structure||!m.structure.formed)return fail(m,'STRUCTURE','高级焦炉结构未完成');
   if(!m.job){if((m.rcBurnTicks||0)<5&&(!m.ins[1]||!blastFuel(m.ins[1].k)))return fail(m,'FUEL','燃料槽需要煤、木炭或焦煤');var input=m.ins[0],r=input&&C.candidates('railcraft:blastfurnace',[input],[]).find(function(r){return ENGINE.batch.check(m,r,ctx.world).ok;});if(!r)return fail(m,'WAITING_INPUT','需要高级焦炉原料，并留出产物空间');if(!ENGINE.batch.start(m,r,ctx.world))return false;}
@@ -35,22 +47,76 @@
   p.dimensions=[{key:'model',label:'规格',min:0,max:5,initial:0,choices:models.map(function(s,i){return [i,s[0]+'×'+s[0]+'×'+s[1]+' 锅炉层'];})},{key:'pressure',label:'压力',min:0,max:1,initial:0,choices:[[0,'低压'],[1,'高压']]}];p.help='尺寸和压力部署后固定；燃烧室接水与燃料，其余锅炉方块输出蒸汽。';p.plan=function(m){return boilerPlan(m);};p.instance=boilerInstance;p.endpoint=boilerEndpoint;p.networkViews=boilerViews;p.autoOutput=function(m,x,y,side,kind){return kind==='fluid'&&MULTIBLOCKS.localFace(m,x,y,side).y<MULTIBLOCKS.shape(m).h-1;};p.bodyHtml=boilerBody;p.onDisassemble=function(m){['rcHeat','rcCycle','rcBurning','rcFuelCredit','rcWaterFraction'].forEach(function(k){delete m[k];});};
  });
  function heat(m){return Number.isFinite(m.rcHeat)?m.rcHeat:20;}function cool(m){var s=shapeSize(m),max=s.high?1000:500;var next=Math.max(20,heat(m)-(.05+heat(m)/max*.15)/s.count);m.rcHeat=next;return next;}
- function consumeFuel(m){var fluid=m.k==='Railcraft:machine.beta@6';if(fluid){var t=m.tanksIn[1],value=t&&rules.rcBoilerFuels[t.f];if(!value)return null;var n=Math.min(1000,t.mb);t.mb-=n;if(!t.mb)m.tanksIn[1]=null;return {value:value*n/1000,items:[],fluids:[{f:t.f,mb:n}]};}
-  for(var i=0;i<m.ins.length;i++){var s=m.ins[i];if(!s)continue;var burn=FURNACES.fuelTicks(s.k);if(!(burn>0))continue;var container=NATIVE_RULES.container(s.k),out=container?MULTIBLOCK_OUTPUT.items(m,[{k:container,n:1}]):m.outs;if(!out)continue;var used={k:s.k,n:1};s.n--;if(!s.n)m.ins[i]=null;m.outs=out;return {value:burn,items:[used],fluids:[]};}return null;
+ var boilerFuelRecipe='native:rcboiler:fuel';
+ function bankBoilerFuel(m){
+  if(!m.job)return;
+  m.rcFuelCredit=m.job.rcBurn||0;
+  m.job=null;
  }
- function addFuel(m){var fuel=consumeFuel(m);if(!fuel)return false;if(!m.job)m.job={recipeId:'native:rcboiler:fuel',recipe:{id:'native:rcboiler:fuel',map:'none:rcboiler',enabled:true,eut:0},durationTicks:fuel.value,progressTicks:0,EUt:0,inputs:[],fluidInputs:[],outputs:[],fluidOutputs:[],boilerPower:0,rcBurn:fuel.value};else{m.job.rcBurn+=fuel.value;m.job.durationTicks+=fuel.value;}if(!m.job.progressTicks){m.job.inputs=m.job.inputs.concat(fuel.items);m.job.fluidInputs=m.job.fluidInputs.concat(fuel.fluids);}m.rcFuelUsed=(m.rcFuelUsed||0)+fuel.items.length+fuel.fluids.reduce(function(n,p){return n+p.mb;},0);return true;}
+ function migrateBoilerFuelWait(S){
+  (S.fx&&S.fx.machines||[]).forEach(function(m){
+   if(DEFS.of(m.k)?.behavior!=='rc_boiler'||m.job?.recipeId!==boilerFuelRecipe||!m.workStopped||m.workAllowed||m.workStopReason?.code!=='FUEL')return;
+   bankBoilerFuel(m);
+   m.rcBurning=false;
+   m.workAllowed=true;
+   m.workStopped=false;
+   m.enabled=true;
+   delete m.workStopReason;
+   fail(m,'FUEL','RC锅炉需要燃料');
+  });
+ }
+ // Debit fuel and return containers only when the next burn cycle can finish.
+ function refillBoiler(m,needed,definition){
+  var credit=0,used=0;
+  if(m.k==='Railcraft:machine.beta@6'){
+   var tank=m.tanksIn[1],value=tank&&rules.rcBoilerFuels[tank.f];
+   if(!(value>0)||tank.mb*value/1000<needed)return 0;
+   used=Math.min(tank.mb,Math.ceil(needed/value)*1000);
+   credit=used*value/1000;
+   m.tanksIn[1]=tank.mb>used?{f:tank.f,mb:tank.mb-used}:null;
+  }else{
+   if(!m.ins.some(Boolean))return 0;
+   var staged=Object.assign({},m,{ins:TX.clone(m.ins)});
+   for(var i=0;i<staged.ins.length&&credit<needed;i++){
+    var stack=staged.ins[i],burn=stack&&FURNACES.fuelTicks(stack.k);
+    if(!(burn>0))continue;
+    var container=NATIVE_RULES.container(stack.k);
+    while(stack.n>0&&credit<needed){
+     var out=container?MULTIBLOCK_OUTPUT.items(staged,[{k:container,n:1}],definition):staged.outs;
+     if(!out)break;
+     staged.outs=out;
+     stack.n--;
+     credit+=burn;
+     used++;
+    }
+    if(!stack.n)staged.ins[i]=null;
+   }
+   if(credit<needed)return 0;
+   m.ins=staged.ins;
+   m.outs=staged.outs;
+  }
+  m.rcFuelUsed=(m.rcFuelUsed||0)+used;
+  return credit;
+ }
+ function boilerFuelJob(credit){
+  return {recipeId:boilerFuelRecipe,recipe:{id:boilerFuelRecipe,map:'none:rcboiler',enabled:true,eut:0},durationTicks:credit,progressTicks:0,EUt:0,inputs:[],fluidInputs:[],outputs:[],fluidOutputs:[],boilerPower:0,rcBurn:credit};
+ }
  ENGINE.registerBehavior('rc_boiler',{idleTick:cool,acceptsItem:function(m,k){return m.k==='Railcraft:machine.beta@5'&&FURNACES.fuelTicks(k)>0;},acceptsFluid:function(m,f){return f==='water'||m.k==='Railcraft:machine.beta@6'&&!!rules.rcBoilerFuels[f];},summary:function(m){var s=shapeSize(m);return [(s.high?'高压':'低压')+'，'+s.count+'个锅炉方块',heat(m).toFixed(1)+'°C','累计产汽 '+(m.rcSteamProduced||0)+' mB'];},tick:function(m,ctx){
-  if(!m.structure||!m.structure.formed){cool(m);return fail(m,'STRUCTURE','RC锅炉结构未完成');}if(!m.job&&m.rcFuelCredit>0){var credit=m.rcFuelCredit;m.rcFuelCredit=0;m.job={recipeId:'native:rcboiler:fuel',recipe:{id:'native:rcboiler:fuel',map:'none:rcboiler',enabled:true,eut:0},durationTicks:credit,progressTicks:1,EUt:0,inputs:[],fluidInputs:[],outputs:[],fluidOutputs:[],boilerPower:0,rcBurn:credit};}var s=shapeSize(m),period=s.high?8:16,max=s.high?1000:500,fast=GAME_TIME.oneTick(ctx.state),current=heat(m);m.rcCycle=fast?period:(m.rcCycle||0)+1;
-  if(m.rcCycle>=period){var fraction=(m.rcWaterFraction||0)+(current>=100?s.count*current/500:0),water=Math.floor(fraction),steam=water*160,output=steam?MULTIBLOCK_OUTPUT.fluids(m,[{f:'steam',mb:steam}],ctx.definition):m.tanksOut;if(!output){cool(m);return fail(m,'FLUID_OUTPUT','蒸汽输出已满，保留剩余燃料');}
+  if(!m.structure||!m.structure.formed){cool(m);return fail(m,'STRUCTURE','RC锅炉结构未完成');}var s=shapeSize(m),period=s.high?8:16,max=s.high?1000:500,fast=GAME_TIME.oneTick(ctx.state),current=heat(m);m.rcCycle=fast?period:Math.min(period,(m.rcCycle||0)+1);
+  if(m.rcCycle>=period){var fraction=(m.rcWaterFraction||0)+(current>=100?s.count*current/500:0),water=Math.floor(fraction),steam=water*160,output=steam?MULTIBLOCK_OUTPUT.fluids(m,[{f:'steam',mb:steam}],ctx.definition):m.tanksOut;
+   var tankFull=!steam&&m.tanksOut[0]?.mb>=ctx.definition.fluidOutputTanks[0]&&!MULTIBLOCK_OUTPUT.mode(m).fluid;
+   if(!output||tankFull){cool(m);return fail(m,'FLUID_OUTPUT','等待排汽');}
    if(water&&(!m.tanksIn[0]||m.tanksIn[0].f!=='water'||m.tanksIn[0].mb<water)){cool(m);return fail(m,'NO_WATER_HOT','锅炉缺水，安全停机；补水后手动开机');}
    var needed=(8-s.count*8*.0125+.8*Math.min(current/500,1)+4*(max/1000))*s.count;
-   while((!m.job||(m.job.rcBurn||0)<needed)&&MACHINE_CONTROL.allowed(m,ctx.definition))if(!addFuel(m))break;
-   if(!m.job||(m.job.rcBurn||0)<needed){m.rcBurning=false;cool(m);if(m.job&&!MACHINE_CONTROL.allowed(m,ctx.definition)){m.rcFuelCredit=m.job.rcBurn;m.job=null;}return fail(m,'FUEL','RC锅炉需要燃料');}
+   var credit=m.job?(m.job.rcBurn||0):(m.rcFuelCredit||0),added=0;
+   if(credit<needed&&MACHINE_CONTROL.allowed(m,ctx.definition))added=refillBoiler(m,needed-credit,ctx.definition);
+   if(credit<needed&&!added){m.rcBurning=false;cool(m);bankBoilerFuel(m);return fail(m,'FUEL','RC锅炉需要燃料');}
+   if(m.job){m.job.rcBurn+=added;m.job.durationTicks+=added;}
+   else{m.job=boilerFuelJob(credit+added);m.rcFuelCredit=0;}
    m.job.rcBurn-=needed;m.job.progressTicks+=needed;m.job.inputs=[];m.job.fluidInputs=[];m.rcBurning=true;m.rcCycle=0;
    if(water){m.tanksIn[0].mb-=water;if(!m.tanksIn[0].mb)m.tanksIn[0]=null;m.tanksOut=output;m.rcSteamProduced=(m.rcSteamProduced||0)+steam;m.rcWaterUsed=(m.rcWaterUsed||0)+water;}m.rcWaterFraction=fraction-water;
   }
   if(m.rcBurning){m.rcHeat=fast?max:Math.min(max,current+(.05+(max-current)/max*.15)/s.count);}else cool(m);m.status={code:heat(m)>=100?'BOILING':'HEATING',text:heat(m).toFixed(1)+'°C，'+(s.high?'高压':'低压')};return true;
  }});
- RESOURCE_UI.registerPanel('rc_boiler',function(host,m){var p=document.createElement('p');p.className='dim';host.appendChild(p);host._refresh=function(){var s=shapeSize(m);p.textContent=(s.high?'高压':'低压')+'锅炉，'+s.width+'×'+s.width+'底座、'+s.layers+'层锅炉方块。燃烧室所在底层接水'+(m.k==='Railcraft:machine.beta@5'?'和固体燃料':'与液体燃料')+'，上层自动向蒸汽管输出。温度 '+heat(m).toFixed(1)+'°C；每1 mB水转化160 mB蒸汽，缺水时停机。尺寸与压力部署后固定。';};host._refresh();});
- root.RC_MACHINES={ovenKey:ovenKey,advancedKey:advancedKey,boilerSize:shapeSize,boilerHeat:heat,models:models,blastFuel:blastFuel};DEFS.rebuild();
+ root.RC_MACHINES={ovenKey:ovenKey,advancedKey:advancedKey,boilerSize:shapeSize,boilerHeat:heat,models:models,blastFuel:blastFuel,migrateAdvancedFuelSlot:migrateAdvancedFuelSlot,migrateBoilerFuelWait:migrateBoilerFuelWait};DEFS.rebuild();
 })(typeof window!=='undefined'?window:globalThis);

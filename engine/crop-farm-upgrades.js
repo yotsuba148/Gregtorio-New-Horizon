@@ -30,7 +30,7 @@
   function validate(m,c,errors) {
     const v=m.structure?.variant;
     const oc=count(v,overclock), t=tier(m);
-    if (c.voltage<DEFS.voltOf(t)) errors.push('能源仓等级低于苗床');
+    if (c.voltage<DEFS.voltOf(t)) errors.push('能源仓至少需要 '+DEFS.tagOf(t));
     if (total(v)>=t) errors.push('升级单元数量超过苗床层数');
     if (conflict(v)) errors.push('普通和超频生长加速单元不能同时安装');
     if (upgradeTypes.some(type=>count(v,type)&&!CONTENT.item(upgradeKey(type.id,t)))) errors.push('升级单元等级与苗床不匹配');

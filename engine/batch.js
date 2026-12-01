@@ -6,7 +6,20 @@
   function steamStored(m){return(m.tanksEnergy||[]).reduce(function(n,t){return n+(t&&/^(steam|ic2steam)$/.test(t.f)?t.mb:0);},0);}
   function steamDrain(m,n){for(var i=0;i<(m.tanksEnergy||[]).length&&n>0;i++){var t=m.tanksEnergy[i];if(!t||!/^(steam|ic2steam)$/.test(t.f))continue;var q=Math.min(n,t.mb);t.mb-=q;n-=q;if(!t.mb)m.tanksEnergy[i]=null;}}
   function Processor(content,definitions){this.content=content;this.definitions=definitions;this.aliased=new WeakSet();this.retry=root.PROCESSING_RETRY?new PROCESSING_RETRY.State(content):null;}
-  function failureRank(result){if(['ITEM_INPUT','FLUID_INPUT'].includes(result.code))return 0;if(result.code==='CIRCUIT')return 1;return ['ENERGY','STEAM','ITEM_OUTPUT','FLUID_OUTPUT','EMPTY_OUTPUT'].includes(result.code)?3:2;}
+  function failureRank(result){
+    switch(result.code){
+      case 'ITEM_INPUT': return result.matchesCircuitAndFluid?3:0;
+      case 'GLASS_TIER': return 1;
+      case 'CIRCUIT': return result.hasFluidInputs?4:2;
+      case 'FLUID_INPUT': return result.circuitMatches?5:0;
+      case 'ENERGY': case 'STEAM': case 'ITEM_OUTPUT': case 'FLUID_OUTPUT': case 'EMPTY_OUTPUT': return 7;
+      default: return 6;
+    }
+  }
+  function preferFailure(best,next){
+    return !best||failureRank(next)>failureRank(best)?next:best;
+  }
+  Processor.prototype.preferFailure=preferFailure;
   function alias(m,name,get,set){
     var prior=Object.getOwnPropertyDescriptor(m,name);
     if(prior&&prior.get)return;
@@ -94,7 +107,7 @@
     if(def.activationTool&&(!world||!world.state||!root.COMMANDS||!root.COMMANDS.owned(world.state,function(k){var item=self.content.item(k);return item&&item.id===def.activationTool;}).length))return{ok:false,code:'TOOL',text:'需要持有'+(def.activationToolName||'激活工具')};
     if(def.requiresRecipeSelection&&!m.recipeLock)return{ok:false,code:'RECIPE_SELECTION',text:'先在配方书中锁定模板'};
     var multi=root.MULTIBLOCKS&&MULTIBLOCKS.live(m),group;
-    if(multi&&!Object.prototype.hasOwnProperty.call(options,'inputGroup')){var best=null;for(var g of MULTIBLOCKS.groups(m)){var result=this.check(m,recipe,world,Object.assign({},options,{inputGroup:g.uid}));if(result.ok)return result;if(!best||failureRank(result)>failureRank(best))best=result;}if(best)return best;}
+    if(multi&&!Object.prototype.hasOwnProperty.call(options,'inputGroup')){var best=null;for(var g of MULTIBLOCKS.groups(m)){var result=this.check(m,recipe,world,Object.assign({},options,{inputGroup:g.uid}));if(result.ok)return result;best=preferFailure(best,result);}if(best)return best;}
     if(multi)group=MULTIBLOCKS.input(m,options.inputGroup);
     if((def.parallelPerTier||def.maxParallel||def.recipeParallelLimit)&&!options.parallelCount){
       var limit;
@@ -124,7 +137,7 @@
       return last;
     }
     var sourceRecipe=recipe,parallel=options.parallelCount||1,copies=options.recipeCopies||parallel;if(copies>1)recipe=Object.assign({},recipe,{in:(recipe.in||[]).map(function(p){return Object.assign({},p,{n:p.n*copies});}),out:(recipe.out||[]).map(function(p){return Object.assign({},p,{n:p.n*copies});}),fin:(recipe.fin||[]).map(function(p){return Object.assign({},p,{mb:p.mb*copies});}),fout:(recipe.fout||[]).map(function(p){return Object.assign({},p,{mb:p.mb*copies});})});
-    var profile=root.STRUCTURES&&STRUCTURES.profile(m);if(profile&&profile.prepareRecipe){var prepared=profile.prepareRecipe(m,recipe,{parallel:parallel,recipeCopies:copies,world:world});if(prepared&&prepared.ok===false)return prepared;if(prepared)recipe=prepared;}
+    var profile=root.STRUCTURES&&STRUCTURES.profile(m);if(profile&&profile.prepareRecipe){var prepared=profile.prepareRecipe(m,recipe,{parallel:parallel,recipeCopies:copies,world:world,group:group});if(prepared&&prepared.ok===false)return prepared;if(prepared)recipe=prepared;}
     var access=root.PROCESSING_ACCESS&&PROCESSING_ACCESS.input(m,recipe,world,options);if(access&&access.failure)return access.failure;
     var reqs=(recipe.in||[]).map(function(p){return Object.assign({},p,{consumed:true});});
     var requirements=recipe.req||[],circuits=[];
@@ -133,18 +146,27 @@
       if(req.circuit!=null)circuits.push(req.circuit);
       else if(!(root.PROCESSING_ACCESS&&PROCESSING_ACCESS.satisfies(m,req,recipe,function(r,s,recipe){return self.matches(r,s,recipe);},options.inputGroup)))reqs.push(Object.assign({},req,{n:req.n||1,consumed:false}));
     }
-    var itemPlan=access&&access.planItems?access.planItems(reqs,function(r,s){return self.matches(r,s,recipe);}):TX.planIngredients(access?access.items:group?group.items:m.ins,reqs,function(r,s){return self.matches(r,s,recipe);},!!multi||!!def.preserveItemSlots);
-    if(!itemPlan)return{ok:false,code:'ITEM_INPUT',text:'物品原料不足',requirements:reqs};
-    if(recipe.returnContainers&&!recipe.containersResolved){var returns=[];for(var consumed of itemPlan.consumed){var container=root.NATIVE_RULES&&root.NATIVE_RULES.container(consumed.k);if(container)returns.push({k:container,n:consumed.n});}recipe=Object.assign({},recipe,{out:recipe.out.concat(returns),containersResolved:true});}
-    var fluidPlan=access&&access.planFluids?access.planFluids(recipe.fin||[]):access?TX.planDrain(access.fluids,recipe.fin||[]):profile&&profile.fluidPlan?profile.fluidPlan(m,recipe.fin||[]):TX.planDrain(m.tanksIn,recipe.fin||[]);
-    if(!fluidPlan)return{ok:false,code:'FLUID_INPUT',text:'流体原料不足',requirements:recipe.fin};
+    var itemPlan=access&&access.planItems?access.planItems(reqs,function(r,s){return self.matches(r,s,recipe);}):TX.planIngredients(access?access.items:group?group.items:m.ins,reqs,function(r,s){return self.matches(r,s,recipe);},true);
+    if(itemPlan&&recipe.returnContainers&&!recipe.containersResolved){var returns=[];for(var consumed of itemPlan.consumed){var container=root.NATIVE_RULES&&root.NATIVE_RULES.container(consumed.k);if(container)returns.push({k:container,n:consumed.n});}recipe=Object.assign({},recipe,{out:recipe.out.concat(returns),containersResolved:true});}
+    var fluids=recipe.fin||[],checksCircuit=circuits.length>0&&!options.ignoreCircuit,missingCircuit;
+    if(checksCircuit&&(itemPlan||fluids.length)){
+      var availableCircuits=access?access.circuits:group?group.circuits:m.circuitConfigured?[m.circ|0]:[];
+      if(root.PROCESSING_ACCESS)availableCircuits=PROCESSING_ACCESS.circuits(access?access.items:group?group.items:m.ins,availableCircuits);
+      missingCircuit=circuits.find(function(circuit){return availableCircuits.indexOf(circuit)<0;});
+    }
+    var circuitMatches=checksCircuit&&missingCircuit===undefined;
+    // A matching circuit and its supplied fluid distinguish a partial recipe from an unrelated solid-only recipe.
+    var fluidPlan;
+    if(itemPlan||circuitMatches&&fluids.length){
+      fluidPlan=access&&access.planFluids?access.planFluids(fluids):access?TX.planDrain(access.fluids,fluids):profile&&profile.fluidPlan?profile.fluidPlan(m,fluids):TX.planDrain(m.tanksIn,fluids);
+    }
+    if(!itemPlan)return{ok:false,code:'ITEM_INPUT',text:'物品原料不足',requirements:reqs,matchesCircuitAndFluid:!!fluidPlan};
+    if(!fluidPlan)return{ok:false,code:'FLUID_INPUT',text:'流体原料不足',requirements:recipe.fin,circuitMatches:circuitMatches};
     if(profile&&profile.checkFluidRemainder){
       var fluidFailure=profile.checkFluidRemainder(recipe,fluidPlan.tanks);
       if(fluidFailure)return fluidFailure;
     }
-    var availableCircuits=access?access.circuits:group?group.circuits:m.circuitConfigured?[m.circ|0]:[];
-    if(root.PROCESSING_ACCESS)availableCircuits=PROCESSING_ACCESS.circuits(access?access.items:group?group.items:m.ins,availableCircuits);
-    for(var circuit of circuits)if(!options.ignoreCircuit&&availableCircuits.indexOf(circuit)<0)return{ok:false,code:'CIRCUIT',text:'电路编号不匹配',required:circuit};
+    if(missingCircuit!==undefined)return{ok:false,code:'CIRCUIT',text:'电路编号不匹配',required:missingCircuit,hasFluidInputs:fluids.length>0};
     var powerLimit=def.maxRecipeEUt||def.volt;
     if(m.structure&&m.structure.formed&&def.multiblock)powerLimit=m.structure.processingPowerEUt||powerLimit;
     var powerFailure=root.MULTIBLOCK_RULES&&MULTIBLOCK_RULES.power(recipe.eut,powerLimit);if(powerFailure)return powerFailure;
@@ -225,7 +247,7 @@
         var check=this.check(m,r,world);
         if(this.retry)this.retry.observed(attempt,check);
         if(check.ok){this.start(m,r,world);break;}
-        if(!best||failureRank(check)>failureRank(best))best=check;
+        best=preferFailure(best,check);
       }
       if(!m.job){m.status=best||{code:'WAITING_INPUT',text:'等待原料'};if(this.retry)this.retry.failed(m,attempt,m.status);return false;}
       if(this.retry)this.retry.forget(m);

@@ -1,28 +1,191 @@
-/* Focused workstation views. Every transfer slot refers to a saved, real stack. */
 (function(root){
  'use strict';
- var context=null,signature='',families=[['stencil','模具台'],['partbuilder','部件台'],['toolstation','装配台'],['patternchest','模具箱']];
- function E(v){return esc(v);}function icon(k,n){return iconHtml(k,n||30);}function button(label,attrs,disabled){return '<button type="button" class="btn" '+attrs+(disabled?' disabled':'')+'>'+label+'</button>';}
- function current(){return context&&ENTITIES.get(context.state,context.uid);}
- function reference(m,kind,index,row){var r={type:'workstation',uid:m.uid,kind:kind};if(index!=null)r.index=index;if(row)r.row=row;return r;}
- function slot(ref,label,extra){var e=ITEM_TRANSFER.endpoint(context.state,ref),s=e&&e.get&&e.get();return '<button type="button" class="tw-slot '+(extra||'')+'" data-transfer-ref=\''+E(JSON.stringify(ref))+'\' title="'+E(s?nameOf(s.k):label)+'" aria-label="'+E(label)+'">'+(s?icon(s.k)+'<span class="tw-count">'+ITEM_TRANSFER.count(s)+'</span>':'<span class="tw-placeholder">'+E(label==='产物'?'，':'+')+'</span>')+'</button>';}
- function library(m){if(!m)return '<div class="tw-library-empty">先部署模具箱，便可在这里取放模具。'+button('部署模具箱','data-wp-add="patternchest"')+'</div>';ENGINE.ensure(m);return '<div class="tw-library" data-library="'+m.uid+'">'+m.ins.map(function(_,i){return slot({type:'machine',uid:m.uid,kind:'in',index:i},'存放模具');}).join('')+'</div>';}
- function stencil(m,w){return '<div class="tw-intro"><div class="tw-labelled">'+slot(reference(m,'input',0),'空白模具')+'<span>空白模具</span></div><p>点击图案制作一个<br><small>成品放入背包</small></p></div><div class="tw-patterns">'+TINKER_WORKSTATIONS.patterns.map(function(r){return '<button type="button" class="tw-slot'+(w.stencilKey===r.out[0].k?' selected':'')+'" data-tw-stencil="'+E(r.out[0].k)+'" title="'+E(nameOf(r.out[0].k))+'" aria-label="制作'+E(nameOf(r.out[0].k))+'"'+(!m.ins[0]||m.job?' disabled':'')+'>'+icon(r.out[0].k)+'</button>';}).join('')+'</div>';}
- function partbuilder(m,w){var chest=TINKER_WORKSTATIONS.station(context.state,'patternchest')[0];return '<div class="tw-section-head"><div><b>部件加工</b><small>放入模具和材料制作部件，模具可以重复使用</small></div>'+button('＋ 添加一行','data-tw-addrow="1"',w.rows.length>=32)+'</div><div class="tw-rows">'+w.rows.map(function(r,i){return '<div class="tw-part-row'+(w.activeRow===r.id?' selected':'')+'" data-tw-row="'+r.id+'"><button class="tw-row-number" data-tw-select="'+r.id+'" title="选中这一行用于快速放入">'+(i+1)+'</button>'+slot(reference(m,'pattern',null,r.id),'模具')+slot(reference(m,'material',null,r.id),'材料')+'<span class="tw-arrow">→</span>'+r.outputs.map(function(_,j){return slot(reference(m,'rowOutput',j,r.id),'产物','tw-output');}).join('')+button('×','data-tw-removerow="'+r.id+'" title="材料收回背包并移除此行"',w.rows.length<=1)+'</div>';}).join('')+'</div><div class="tw-section-head"><b>模具箱</b><small>取放模具</small></div>'+library(chest);}
- function assembly(m,w){var kind=TINKER_WORKSTATIONS.kinds.find(function(v){return v.id===w.toolKind;}),hit=TINKER_WORKSTATIONS.assembly(m);return '<div class="tw-tool-types">'+TINKER_WORKSTATIONS.kinds.map(function(k){return button(k.name,'data-tw-tool="'+k.id+'" aria-pressed="'+(k.id===w.toolKind)+'"');}).join('')+'</div><div class="tw-assembly">'+kind.roles.map(function(label,i){return '<div class="tw-labelled">'+slot(reference(m,'input',i),label||'此工具不使用此槽',!label?'tw-unused':'')+'<span>'+E(label||'—')+'</span></div>';}).join('')+'<span class="tw-arrow">→</span><div class="tw-labelled"><button type="button" class="tw-slot tw-output" data-tw-assemble="1" title="'+E(hit?'取出 '+nameOf(hit.out[0].k)+'；Shift 批量组装到背包':'按部件位置放入材料')+'"'+(!hit?' disabled':'')+'>'+(hit?icon(hit.out[0].k):'<span class="tw-placeholder">，</span>')+'</button><span>成品</span></div></div><p class="tw-hint">'+(hit?'左键取成品，Shift 批量组装到背包':'按上方位置摆入部件。')+'</p>';}
- function repair(m,w){var tool=m.installedItems&&m.installedItems.tool,info=tool&&TINKER_TOOLS.info(tool),ref={type:'instance',uid:m.uid,slot:'tool'},preview=tool&&w.replacementInput&&TINKER_PARTS.plan(tool,w.replacementInput.k),next=preview&&preview.ok&&TINKER_TOOLS.info(preview.tool),mod=tool&&w.modifierInput&&TINKER_MODIFIERS.plan(tool,w.modifierInput.k);return '<div class="tw-maintenance"><div class="tw-maintenance-tool tw-labelled">'+slot(ref,'匠魂工具')+'<span>匠魂工具</span></div><div class="tw-maintenance-actions"><div class="tw-maintenance-row"><div class="tw-labelled">'+slot(reference(m,'repairMaterial'),'对应材质的材料')+'<span>修理材料</span></div>'+button('修理一次','data-tw-repair="1"',!info||!info.damage||!w.repairInput||!TINKER_TOOLS.repairIncrease(tool,w.repairInput.k)||!!m.job)+'</div><div class="tw-maintenance-row"><div class="tw-labelled">'+slot(reference(m,'replacementPart'),'替换部件')+'<span>新部件</span></div>'+button('更换部件','data-tw-replace="1"',!next||!!m.job)+'</div><div class="tw-maintenance-row"><div class="tw-labelled">'+slot(reference(m,'modifier'),'加固板')+'<span>加固板</span></div>'+button('强化工具','data-tw-modify="1"',!mod||!mod.ok||!!m.job)+'</div></div></div><p class="tw-replacement-help">先修满工具，再放入对应的新部件更换；保留工具等级与强化，旧部件不返还，经验进度会降低，换镐头需重新练习采掘等级。</p><div class="tw-tool-info">'+(info?'<b>'+E(nameOf(tool.k))+'</b><p>耐久 '+tool.dur+' / '+info.total+'，采掘等级 '+info.level+'</p><p>工具等级 '+(tool.tinker.ToolLevel||1)+'，工具经验 '+(tool.tinker.ToolEXP||0)+'</p><p>可用强化槽 '+(tool.tinker.Modifiers||0)+'，强化等级 '+(tool.tinker.Unbreaking||0)+'</p>':'放入匠魂工具')+'</div><p class="tw-replacement-help">每块加固板消耗一个强化槽，使强化等级增加一级，减少耐久消耗；工具升级可获得强化槽。</p><div class="tw-modifier-preview">'+(mod&&!mod.ok?E(reason(mod.code)):'')+'</div><div class="tw-replacement-preview">'+(next?'更换后：耐久 '+next.total+'，采掘等级 '+next.level+'，速度 '+next.speed.toFixed(2):preview&&!preview.ok?E(reason(preview.code)):'放入新部件查看更换后的属性')+'</div>';}
-
- function body(m){var kind=TINKER_WORKSTATIONS.family(m.k),w=TINKER_WORKSTATIONS.ensure(m),html='';if(kind==='stencil')html=stencil(m,w);if(kind==='partbuilder')html=partbuilder(m,w);if(kind==='toolstation')html='<div class="tw-modes">'+button('组装','data-tw-mode="assembly" aria-pressed="'+(w.mode!=='repair')+'"')+button('修理','data-tw-mode="repair" aria-pressed="'+(w.mode==='repair')+'"')+'</div>'+(w.mode==='repair'?repair(m,w):assembly(m,w));if(kind==='patternchest')html='<div class="tw-section-head"><b>模具存放</b><small>支持木模具、铸模与黏土模具</small></div>'+library(m);
-  var recovered=w.recovery.some(Boolean),oldOutput=(m.outs||[]).some(Boolean);if(m.job||recovered||oldOutput)html+='<section class="tw-legacy"><b>'+(m.job?'正在加工':'工作站内的物品')+'</b><small>点击槽位取出物品。</small><div class="tw-legacy-slots">'+w.recovery.map(function(s,i){return s?slot(reference(m,'recovery',i),'取出材料'):'';}).join('')+(m.outs||[]).map(function(s,i){return s?slot(reference(m,'legacyOutput',i),'取出产物','tw-output'):'';}).join('')+'</div></section>';return html;
+ const kinds=[['stencil','模具台','TConstruct:ToolStationBlock@10'],
+  ['patternchest','模具箱','TConstruct:ToolStationBlock@5'],['partbuilder','部件台','TConstruct:ToolStationBlock@1'],['toolstation','装配台','TConstruct:ToolStationBlock@0']];
+ const partPageSize=2;
+ let context,signature='',selected={};
+ const W=TINKER_WORKSTATIONS;
+ const pane=()=>TINKERS_WORKSHOP_UI.panel('tools');
+ const icon=(key,size)=>TINKERS_WORKSHOP_UI.icon(key,size);
+ const square=TINKERS_WORKSHOP_UI.square;
+ const ref=(m,kind,index,row)=>({type:'workstation',uid:m.uid,kind,index,row});
+ const slot=(r,label,extra)=>TINKERS_WORKSHOP_UI.slot(context.state,r,label,null,extra);
+ const placeholder=(extra='')=>'<span class="iw-slot iw-unavailable '+extra+'" aria-hidden="true"></span>';
+ const arrow='<span class="tw-arrow" aria-hidden="true">→</span>';
+ function reason(code){
+  return ({OUTPUT:'背包或鼠标放不下',PART_OUTPUT:'余料放不下',INPUT:'请放入对应材料',RUNNING:'等待当前加工完成',
+   RECIPE:'部件组合不匹配',TOOL:'请放入匠魂工具',PART:'请放入对应的新部件',SAME_PART:'新旧部件材质相同',
+   ROW:'至少保留一行',LIMIT:'已到达数量上限',NO_MACHINE:'库存中没有这个方块'})[code]||code;
  }
- function fit(){var win=document.querySelector('#popup .tw-window');if(!win)return;var z=uiZoom(),top=document.getElementById('top'),bottom=document.getElementById('bottom'),main=document.querySelector('main'),r=main&&main.getBoundingClientRect(),lo=top?top.getBoundingClientRect().bottom:0,hi=bottom?bottom.getBoundingClientRect().top:window.innerHeight,left=r?r.left:0,right=r?r.right:window.innerWidth;hi=Math.max(lo+120,hi);var width=Math.min(600,(right-left-20)/z),height=Math.min(510,(hi-lo-16)/z);win.classList.toggle('tw-compact',height<360);win.style.width=Math.max(250,width)+'px';win.style.height=Math.max(120,height)+'px';win.style.left=((left+right)/2/z)+'px';win.style.top=((lo+hi)/2/z)+'px';}
- function refresh(force){var m=current(),win=document.querySelector('#popup:not([hidden]) .tw-window');if(!m||!win)return;var w=TINKER_WORKSTATIONS.ensure(m),kind=TINKER_WORKSTATIONS.family(m.k),siblings=TINKER_WORKSTATIONS.station(context.state,kind),chest=kind==='partbuilder'&&TINKER_WORKSTATIONS.station(context.state,'patternchest')[0],next=JSON.stringify([m.uid,w,m.ins,m.outs,m.installedItems,!!m.job,chest&&chest.ins,siblings.map(function(v){return v.uid;})]);if(force||next!==signature){signature=next;var host=win.querySelector('.tw-body'),scroll=host.scrollTop,rows=host.querySelector('.tw-rows'),rowTop=rows&&rows.scrollTop,lib=host.querySelector('.tw-library'),libTop=lib&&lib.scrollTop;UI_KIT.patch(host,body(m));host.scrollTop=scroll;rows=host.querySelector('.tw-rows');if(rows)rows.scrollTop=rowTop||0;lib=host.querySelector('.tw-library');if(lib)lib.scrollTop=libTop||0;win.querySelector('[data-tw-title]').textContent=families.find(function(v){return v[0]===kind;})[1];win.querySelector('[data-tw-icon]').innerHTML=icon(m.k,28);win.querySelectorAll('[data-tw-family]').forEach(function(b){b.setAttribute('aria-pressed',String(b.dataset.twFamily===kind));});var selector=win.querySelector('.tw-legacy-selector');selector.hidden=siblings.length<=1;UI_KIT.patch(selector,siblings.map(function(v,i){return button('工作站 '+(i+1),'data-tw-uid="'+v.uid+'" aria-pressed="'+(v.uid===m.uid)+'"');}).join(''));if(root.ITEM_DRAG)ITEM_DRAG.refresh(host);}fit();}
- function open(uid,state,save,mode){var m=ENTITIES.get(state,uid);if(!m||!TINKER_WORKSTATIONS.family(m.k))return;var w=TINKER_WORKSTATIONS.ensure(m);if(mode)w.mode=mode;FACTORY.close();context={uid:uid,state:state,save:save};signature='';var popup=document.getElementById('popup');popup.hidden=false;popup.classList.add('noback');if(!popup.querySelector('.tw-window'))popup.innerHTML='<div class="box tw-window"><header class="tw-header"><span data-tw-icon></span><h3 data-tw-title></h3>'+button('‹ 冶炼炉设施','data-wp-open="smeltery"')+'</header><nav class="tw-tabs">'+families.map(function(f){return button(f[1],'data-tw-family="'+f[0]+'"');}).join('')+'</nav><div class="tw-legacy-selector" hidden></div><div class="tw-body"></div><footer class="tw-footer">'+button('拆除工作站','data-tw-pack="1" data-tip="拆除当前工作站，工作站方块收回库存，内部物品掉到地上"')+button('关闭','data-popclose="1"')+'</footer></div>';refresh(true);}
- function changed(){markInv();markDynamic();context.save();refresh();renderDyn();ITEM_DRAG.refresh();}
- function reason(code){return({OUTPUT:'背包或鼠标放不下',INPUT:'请放入对应材料',RUNNING:'等待当前加工完成',RECIPE:'部件组合不匹配',UNDAMAGED:'工具无需修理',TOOL:'请放入匠魂工具',PART:'请放入工具对应的新部件',SAME_PART:'新旧部件材质相同',REPAIR_FIRST:'先将工具修理至满耐久',HEAD_LEVEL:'新主部件的采掘等级过低',MODIFIERS:'可用强化槽不足，无法移除此部件',MODIFIER_ITEM:'请放入加固板',NO_MODIFIER_SLOT:'没有可用强化槽',REINFORCED_MAX:'强化等级已达到十级',SPECIAL_TOOL:'此工具不能更换部件',ROW:'至少保留一行',LIMIT:'最多添加32行'})[code]||code;}
- function report(r){if(r.ok){changed();return;}toastAt(null,reason(r.code));}
- function targets(ref,state){if(!context||context.state!==state||!document.querySelector('#popup:not([hidden]) .tw-window'))return null;var m=current(),kind=TINKER_WORKSTATIONS.family(m.k),w=TINKER_WORKSTATIONS.ensure(m);if(ref.type!=='bag')return [{type:'bag',group:true}];if(kind==='patternchest')return m.ins.map(function(_,i){return{type:'machine',uid:m.uid,kind:'in',index:i};});if(kind==='stencil')return[reference(m,'input',0)];if(kind==='partbuilder')return[reference(m,'pattern',null,w.activeRow),reference(m,'material',null,w.activeRow)];if(w.mode==='repair')return[{type:'instance',uid:m.uid,slot:'tool'},reference(m,'repairMaterial'),reference(m,'replacementPart'),reference(m,'modifier')];return [0,1,2].map(function(i){return reference(m,'input',i);});}
- if(document.addEventListener){document.addEventListener('pointerdown',function(e){var target=e.target.closest('[data-tw-assemble]');if(!target||target.disabled||e.button!==0&&e.button!==2||!current())return;e.preventDefault();e.stopImmediatePropagation();report(TINKER_WORKSTATIONS.takeAssembly(context.state,current(),e.shiftKey));},true);
- document.addEventListener('click',function(e){var t=e.target.closest('[data-tw-family],[data-tw-uid],[data-tw-stencil],[data-tw-addrow],[data-tw-removerow],[data-tw-select],[data-tw-tool],[data-tw-mode],[data-tw-repair],[data-tw-replace],[data-tw-modify],[data-tw-pack],[data-tw-assemble]');if(!t||!context)return;e.preventDefault();e.stopImmediatePropagation();var d=t.dataset,m=current(),w=TINKER_WORKSTATIONS.ensure(m);if(d.twAssemble)return;if(d.twFamily){ITEM_DRAG.returnHeld();var station=TINKER_WORKSTATIONS.station(context.state,d.twFamily)[0];return station?open(station.uid,context.state,context.save):WORLD_PANELS.choices(d.twFamily);}if(d.twUid){ITEM_DRAG.returnHeld();return open(d.twUid,context.state,context.save);}if(d.twStencil)return report(TINKER_WORKSTATIONS.stencil(context.state,m,d.twStencil));if(d.twAddrow)return report(TINKER_WORKSTATIONS.addRow(m));if(d.twRemoverow)return report(TINKER_WORKSTATIONS.removeRow(context.state,m,d.twRemoverow));if(d.twSelect){w.activeRow=d.twSelect;return changed();}if(d.twTool){w.toolKind=d.twTool;return changed();}if(d.twMode){ITEM_DRAG.returnHeld();w.mode=d.twMode;return changed();}if(d.twRepair)return report(TINKER_WORKSTATIONS.repair(context.state,m));if(d.twReplace)return report(TINKER_PARTS.replace(context.state,m));if(d.twModify)return report(TINKER_MODIFIERS.apply(context.state,m));if(d.twPack){ITEM_DRAG.returnHeld();var r=ENTITIES.pack(context.state,m.uid);if(!r.ok)return report(r);changed();context=null;return WORLD_PANELS.open('smeltery');}},true);}
- root.TINKER_WORKSTATIONS_UI={open:open,refresh:refresh,targets:targets,close:function(){context=null;signature='';},isOpen:function(){return !!context&&!!document.querySelector('#popup:not([hidden]) .tw-window');}};
-})(typeof window!=='undefined'?window:globalThis);
+ function report(result){if(result.ok)TINKERS_WORKSHOP_UI.changed();else toastAt(null,reason(result.code));}
+ function resultSlot(attr,label,s,tip=label){
+  return '<button type="button" class="iw-slot iw-output" data-item-controls '+attr+(tip?' data-tip="'+esc(tip)+'"':'')+' aria-label="'+esc(label)+'"'+
+   (!s?' disabled':'')+'>'+(s?icon(s.k)+(s.n>1?'<span class="iw-count">'+s.n+'</span>':''):'<span class="iw-empty-slot">–</span>')+'</button>';
+ }
+ function flow(a,b,result,extra=''){return '<div class="tw-flow">'+a+b+arrow+result+extra+'</div>';}
+ function stencil(m,w){
+  const pattern=W.patterns.find(r=>r.out[0].k===w.stencilKey)||W.patterns[0];
+  const options=W.patterns.map(r=>{
+   const k=r.out[0].k;
+   return square(nameOf(k),'data-tw-pattern="'+esc(k)+'" aria-pressed="'+(r===pattern)+'"',icon(k,23));
+  }).join('');
+  const product=pattern?.out[0],ready=m.ins[0]&&!m.job&&product;
+  return '<div class="tw-patterns">'+options+'</div>'+flow(placeholder('tw-spacer'),slot(ref(m,'input',0),'空白模具'),
+   resultSlot('data-tw-stencil="'+esc(product?.k||'')+'"',ready?'制作 '+nameOf(product.k):'制作模具',ready,ready?undefined:''));
+ }
+ function partResult(m,r){
+  if(r.outputs[0])return slot(ref(m,'rowOutput',0,r.id),'产物','iw-output');
+  const product=!m.job&&W.partRecipe(r)?.out[0];
+  return resultSlot('data-tw-part-result="'+esc(r.id)+'"',product?'制作 '+nameOf(product.k):'放入模具和材料',product);
+ }
+ function partPage(m,w){return Math.min(context.partPages.get(m)??Math.max(0,Math.floor(w.rows.findIndex(r=>r.id===w.activeRow)/partPageSize)),Math.ceil(w.rows.length/partPageSize)-1);}
+ function partbuilder(m,w){
+  const page=partPage(m,w);
+  return '<div class="tw-part-rows">'+Array.from({length:partPageSize},(_,position)=>{
+   const r=w.rows[page*partPageSize+position];
+   if(!r)return '<div class="tw-empty-row" aria-hidden="true"></div>';
+   return '<div class="tw-part-row'+(w.activeRow===r.id?' selected':'')+'" data-tw-row="'+esc(r.id)+'">'+
+    flow(slot(ref(m,'pattern',null,r.id),'木模具'),slot(ref(m,'material',null,r.id),'材料'),partResult(m,r),
+     slot(ref(m,'rowOutput',1,r.id),'余料','iw-output'))+'</div>';
+  }).join('')+'</div>';
+ }
+ function assembly(m){
+  const hit=W.assembly(m);
+  return '<div data-tw-tool-action="assembly">'+flow(slot(ref(m,'input',0),'镐头、斧头或铲头'),slot(ref(m,'input',1),'木棍'),
+   resultSlot('data-tw-assemble="1"',hit?'组装 '+nameOf(hit.out[0].k):'组装工具',hit?.out[0],hit?undefined:''))+'</div>';
+ }
+ function replacement(m,w){
+  const tool=m.installedItems?.tool,plan=tool&&w.replacementInput&&TINKER_PARTS.plan(tool,w.replacementInput.k);
+  const next=plan?.ok&&plan.tool,stats=next&&PLAYER_TOOLS.stats(next.k);
+  const tip=next?'换成'+nameOf(next.k)+(stats?'\n挖掘等级：'+PLAYER_TOOLS.harvestLabel(stats.harvestLevel)+'\n采集速度 ×'+stats.gatherSpeedMultiplier:''):
+   plan?reason(plan.code):'';
+  return '<div data-tw-tool-action="replacement">'+flow(slot({type:'instance',uid:m.uid,slot:'tool'},'匠魂工具'),slot(ref(m,'replacementPart'),'新部件'),
+   resultSlot('data-tw-replace="1"','更换部件',!m.job&&next,tip))+'</div>';
+ }
+ function chest(m){
+  return '<div class="tw-chest-grid">'+Array.from({length:PATTERN_CHEST.slots},(_,i)=>
+   TINKERS_WORKSHOP_UI.slot(context.state,{type:'machine',uid:m.uid,kind:'in',index:i},'取放模具',null,null,false)).join('')+'</div>';
+ }
+ function pager(previous,next,attr){
+  return square('上一组',attr+'="-1"','‹',!previous,'')+square('下一组',attr+'="1"','›',!next,'');
+ }
+ function actions(m,w,kind){
+  if(kind==='partbuilder'){
+   const page=partPage(m,w),pages=Math.ceil(w.rows.length/partPageSize);
+   return (pages>1?pager(page>0,page+1<pages,'data-tw-part-page'):'')+
+    square('添加一行','data-tw-addrow="1"','+',w.rows.length>=32)+square('删除选中的行','data-tw-removerow="1"','×',w.rows.length<=1);
+  }
+  return '';
+ }
+ function section(entry,stations){
+  const [kind,label,key]=entry,m=selected[kind],w=m&&W.ensure(m);
+  const choose=stations.length>1?'<select data-item-controls data-tw-station aria-label="'+label+'">'+stations.map((s,i)=>
+   '<option value="'+esc(s.uid)+'"'+(s===m?' selected':'')+'>'+(i+1)+'</option>').join('')+'</select>':'';
+  let content,controls;
+  if(!m){
+   const options=context.toolChoice?.kind===kind?context.toolChoice.keys:[];
+   content='<div class="tw-setup">'+(options.length?options.map(k=>square('部署'+nameOf(k),'data-tw-deploy="'+esc(k)+'"',icon(k))).join(''):
+    square('部署'+label,'data-tw-choices="1"','+',false,''))+'</div>';
+   controls='';
+  }else{
+   const views={stencil:stencil,partbuilder:partbuilder,toolstation:(m,w)=>assembly(m)+replacement(m,w),patternchest:chest};
+   content=views[kind](m,w);
+   controls=choose+actions(m,w,kind);
+  }
+  return '<section class="tw-station'+(context.toolFocus===kind?' selected':'')+'" data-tw-station-kind="'+kind+'">'+
+   '<header><button type="button" class="tw-focus" data-item-controls data-tw-focus="1" aria-pressed="'+(context.toolFocus===kind)+'">'+icon(m?.k||key,23)+
+   '<strong>'+label+'</strong></button><div class="iw-controls">'+controls+'</div></header><div class="tw-station-body">'+content+'</div></section>';
+ }
+ function recovery(){
+  const items=[];
+  for(const m of Object.values(selected)){
+   if(!m)continue;
+   m.workstation?.recovery.forEach((s,i)=>{if(s)items.push(slot(ref(m,'recovery',i),'取出材料'));});
+   m.outs?.forEach((s,i)=>{if(s)items.push(slot(ref(m,'legacyOutput',i),'取出产物','iw-output'));});
+  }
+  return items.length?'<div class="iw-recovery" aria-label="取回工作站内物品">'+items.join('')+'</div>':'';
+ }
+ function render(session,host,force){
+  context=session;
+  const lists=kinds.map(([key])=>W.station(session.state,key));
+  kinds.forEach(([key],index)=>{
+   const machines=lists[index];
+   selected[key]=machines.find(m=>m.uid===session.toolUids[key])||machines[0]||null;
+   if(selected[key])ENGINE.ensure(selected[key]);
+  });
+  if(!selected[session.toolFocus])session.toolFocus=kinds.find(([key])=>selected[key])?.[0]||'stencil';
+  const next=JSON.stringify([lists.map(list=>list.map(m=>m.uid)),session.toolFocus,session.toolChoice,
+   Object.values(selected).map(m=>m&&[m.uid,m.workstation,m.ins,m.outs,m.installedItems,!!m.job,session.partPages.get(m)])]);
+  if(!force&&next===signature)return;signature=next;
+  const y=host.scrollTop;
+  UI_KIT.patch(host,'<div class="tw-workspace">'+kinds.map((entry,i)=>section(entry,lists[i])).join('')+'</div>'+recovery());
+  host.scrollTop=y;ITEM_DRAG.refresh(host);
+ }
+ function targets(source,state){
+  if(!pane()||context.state!==state)return null;
+  if(source.type!=='bag')return [{type:'bag',group:true}];
+  const m=selected[context.toolFocus];if(!m)return [];
+  const w=W.ensure(m);
+  if(context.toolFocus==='patternchest')return Array.from({length:PATTERN_CHEST.slots},(_,i)=>({type:'machine',uid:m.uid,kind:'in',index:i}));
+  if(context.toolFocus==='stencil')return [ref(m,'input',0)];
+  if(context.toolFocus==='partbuilder')return [ref(m,'pattern',null,w.activeRow),ref(m,'material',null,w.activeRow)];
+  const assemblySlots=[ref(m,'input',0),ref(m,'input',1)];
+  const replacementSlots=[{type:'instance',uid:m.uid,slot:'tool'},ref(m,'replacementPart')];
+  return context.toolAction==='replacement'?replacementSlots.concat(assemblySlots):assemblySlots.concat(replacementSlots);
+ }
+ function deploy(kind,key){
+  const S=context.state,r=ENTITIES.deploy(S,key,{kind:'world',dim:S.ui.dim});
+  if(r.ok){context.toolChoice=null;context.toolFocus=kind;}
+  report(r);
+ }
+ function choices(kind){
+  const keys=kind==='patternchest'?PATTERN_CHEST.keys:TINKER_TOOLS.definitions.filter(d=>d.recipeMap==='tconstruct:'+kind).map(d=>d.key);
+  const owned=COMMANDS.owned(context.state,k=>keys.includes(k));
+  if(!owned.length)return toastAt(null,'库存中没有可部署的方块');
+  if(owned.length===1)return deploy(kind,owned[0].k);
+  context.toolChoice={kind,keys:owned.map(o=>o.k)};TINKERS_WORKSHOP_UI.refresh();
+ }
+ document.addEventListener('pointerdown',function(e){
+  const section=e.target.closest('[data-tw-station-kind]');if(!section||!pane()?.contains(section)||e.button===1)return;
+  const kind=section.dataset.twStationKind,m=selected[kind];
+  if(!m)return;
+  context.toolFocus=kind;
+  const action=e.target.closest('[data-tw-tool-action]');
+  if(action)context.toolAction=action.dataset.twToolAction;
+  const row=e.target.closest('[data-tw-row]');
+  if(row)W.ensure(m).activeRow=row.dataset.twRow;
+ },true);
+ document.addEventListener('change',function(e){
+  if(!e.target.matches('[data-tw-station]')||!pane()?.contains(e.target))return;
+  const kind=e.target.closest('[data-tw-station-kind]').dataset.twStationKind;
+  context.toolUids[kind]=e.target.value;context.toolFocus=kind;TINKERS_WORKSHOP_UI.refresh();
+ });
+ document.addEventListener('click',function(e){
+  const button=e.target.closest('button'),section=button?.closest('[data-tw-station-kind]');
+  if(!section||!pane()?.contains(section)||button.disabled)return;
+  const d=button.dataset;if(!Object.keys(d).some(key=>key.startsWith('tw')))return;
+  e.preventDefault();e.stopImmediatePropagation();
+  const kind=section.dataset.twStationKind,m=selected[kind],S=context.state;context.toolFocus=kind;
+  if(d.twChoices)return choices(kind);
+  if(d.twDeploy)return deploy(kind,d.twDeploy);
+  if(!m)return;
+  const w=W.ensure(m);
+  if(d.twFocus)return TINKERS_WORKSHOP_UI.refresh();
+  if(d.twPattern){w.stencilKey=d.twPattern;return TINKERS_WORKSHOP_UI.changed();}
+  if(d.twStencil)return report(W.stencil(S,m,d.twStencil));
+  if(d.twPartResult)return report(W.takePart(S,m,d.twPartResult,e.shiftKey));
+  if(d.twAssemble)return report(W.takeAssembly(S,m,e.shiftKey));
+  if(d.twAddrow){
+   const r=W.addRow(m);if(r.ok)context.partPages.set(m,Math.floor((w.rows.length-1)/partPageSize));
+   return report(r);
+  }
+  if(d.twRemoverow){ITEM_DRAG.returnHeld();return report(W.removeRow(S,m,w.activeRow));}
+  if(d.twPartPage){
+   const page=partPage(m,w)+Number(d.twPartPage);
+   context.partPages.set(m,page);w.activeRow=w.rows[page*partPageSize].id;return TINKERS_WORKSHOP_UI.refresh();
+  }
+  if(d.twReplace)return report(TINKER_PARTS.replace(S,m));
+ },true);
+ root.TINKER_WORKSTATIONS_UI={open:(uid,S,save,mode)=>TINKERS_WORKSHOP_UI.open('tools',S,save,uid,mode),render,targets,
+  refresh:()=>TINKERS_WORKSHOP_UI.refresh()};
+})(window);

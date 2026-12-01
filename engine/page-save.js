@@ -5,7 +5,7 @@
  function migrate(S,metadata){
   if(!Array.isArray((metadata||S).actionQueue))S.actionQueue=S.act?[S.act]:[];
   if(Array.isArray(S.tools)){
-   var tools={};S.tools.forEach(function(t){if(!t||!CONTENT.item(t.k))return;PLAYER_TOOLS.normalize(t);var id=CRAFT_TOOLS.type(t.k);if(!id||tools[id])throw Error('工具墙缺少唯一的工具位置');tools[id]=t;});S.tools=tools;
+   var tools={};S.tools.forEach(function(t){if(!t||!CONTENT.item(t.k))return;var id=CRAFT_TOOLS.type(t.k);if(!id||tools[id])throw Error('工具墙缺少唯一的工具位置');tools[id]=t;});S.tools=tools;
   }
   S.history=(S.history||[]).map(function(v){return typeof v==='string'?v:v&&v.k;}).filter(Boolean);
   S.qever=S.qever||{};Object.keys(S.quests||{}).forEach(function(id){S.qever[id]=1;});
@@ -17,10 +17,9 @@
  }
  function restore(S){
   if(!Array.isArray(S.inv))throw Error('存档缺少物品栏');while(S.inv.length<46)S.inv.push(null);
-  if(!S.tools)S.tools={};Object.values(S.tools).forEach(PLAYER_TOOLS.normalize);
-  S.inv.forEach(function(t){if(t&&CRAFT_TOOLS.type(t.k))PLAYER_TOOLS.normalize(t);});
+  if(!S.tools)S.tools={};
   if(!Array.isArray(S.chests))S.chests=[];
-  S.chests.forEach(function(c){if(!Array.isArray(c.slots))throw Error('箱子槽位格式无效');while(c.slots.length<27)c.slots.push(null);if(!c.name)c.name='箱子';c.slots.forEach(function(t){if(t&&CRAFT_TOOLS.type(t.k))PLAYER_TOOLS.normalize(t);});});
+  S.chests.forEach(function(c){if(!Array.isArray(c.slots))throw Error('箱子槽位格式无效');while(c.slots.length<27)c.slots.push(null);if(!c.name)c.name='箱子';;});
   if(!S.chests.length)S.chests.push({name:'箱子1',slots:Array(27).fill(null)});
   S.msgs=Array.isArray(S.msgs)?S.msgs.filter(function(m){return m&&typeof m.s==='string'&&typeof m.k==='string'&&Number.isFinite(m.t)&&m.t>=0;}):[];
   S.msgNew=Number.isSafeInteger(S.msgNew)&&S.msgNew>=0?Math.min(S.msgNew,S.msgs.length):0;

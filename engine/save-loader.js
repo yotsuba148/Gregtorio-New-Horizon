@@ -9,7 +9,7 @@
   ['schema','clock','savedAt','dbg','pendingMs','offlineMs','developerTicks'].forEach(function(k){delete next[k];});
   if(!next.fx)next.fx={machines:[]};if(!next.fx.machines)next.fx.machines=[];
   DEVELOPER_MODE.restore(next);
-  DEVELOPER_MODE.normal(next,function(){ENGINE.migrate(next,parsed);SAVE_MIGRATIONS.restore(next);SAVE_MIGRATIONS.validate(next);});
+  DEVELOPER_MODE.normal(next,function(){ENGINE.migrate(next,parsed);SAVE_MIGRATIONS.restore(next);SAVE_MIGRATIONS.validate(next);QUEST_BOOK_SAVE.prepare(next,true);});
   return next;
  }
  function commit(state,candidate){

@@ -87,7 +87,7 @@
     var state = AE_DEVICES.ensure(m);
     if(packet.mode!=='crafting')return {ok:false,code:'RECIPE_MAP'};
     if(m.job||(m.ins||[]).some(Boolean)||(m.outs||[]).some(Boolean)||
-       (state.returns||[]).some(Boolean)||(m.eject||[]).some(Boolean)||
+       (state.returns||[]).some(Boolean)||(m.eject||[]).some(Boolean)||state.craftReceipt||
        state.craftRequest&&state.craftRequest.remainingStarts>0)return {ok:false,code:'BUSY'};
     var units=[];
     packet.inputs.forEach(function(resource){
@@ -117,8 +117,14 @@
       remainingStarts: packet.recipeBatches || 1
     };
     tx.stage(ST.properties(m.uid + ':assembler-ins', m, ['ins']), { ins: grid });
-    tx.stage(ST.properties(m.uid + ':assembler-request', state, ['craftRequest']), { craftRequest: request });
-    return { ok: true };
+    var fields=['craftRequest'],next={craftRequest:request},result={ok:true};
+    if(packet.returned?.length){
+      fields.push('craftReceipt');
+      next.craftReceipt={cpu:packet.cpu,token:packet.id};
+      result.craftReceiver=m.uid;
+    }
+    tx.stage(ST.properties(m.uid + ':assembler-request', state, fields),next);
+    return result;
   }
 
   var craftList = null;
@@ -179,6 +185,9 @@
   /* 加载/使用时按九格重算正统产物；匹配不到即判无效（对应 InvalidPattern） */
   function canonical(p) {
     if (p.mode !== 'crafting') return p;
+    delete p.returned;
+    delete p.returnSlots;
+    delete p.returnInputs;
     var saved = (p.outputs || [])[0];
     var r = Array.isArray(p.gridKeys) && p.gridKeys.length === 9 ? forPattern(p) :
       matchGrid(gridKeys(p).map(function (k) { return { k: k }; }), saved && saved.key, false);
@@ -189,7 +198,28 @@
     }
     p.invalid = false;
     p.outputs = [{ kind: 'item', key: r.out, amount: r.n || 1 }];
+    describeReturns(p,r);
     return p;
+  }
+
+  function describeReturns(p,recipe) {
+    // Manual crafting and ME use the same actual ingredient allocation.
+    if(p.recipeBatches>1||!recipe.slots.some(function(slot){return crafter.slotKind(slot).retained;}))return;
+    var cells=AE_PATTERNS.craftingCells(p).cells;
+    var grid=cells.map(function(cell){return cell.field==='inputs'?R.native(cell.resource):null;});
+    var state=recipe.research?{mechanisms:{knowledge:{[recipe.research]:true}}}:null;
+    var plan=crafter.plan(recipe,[grid,Array(16).fill(null)],{},
+      {state:state,outputBoxes:[1],returnBoxes:[1],requireOutputSpace:true});
+    if(!plan.ok)return;
+    var slots=[],inputs=[],resources=[];
+    plan.storages[0].forEach(function(stack,index){
+      if(!stack||!CRAFT_TOOLS.rule(stack.k).containerTool)return;
+      slots.push(index);inputs.push(cells[index].index);resources.push(R.item(stack));
+    });
+    if(!resources.length)return;
+    p.returnSlots=slots;
+    p.returnInputs=inputs;
+    p.returned=R.merge(resources);
   }
 
   /* AE2/原版：按 3×3 位置匹配配方（有形状的配方空格也必须真的空） */
@@ -347,6 +377,16 @@
 
     return changed;
   }
+  ENTITIES.registerLifecycle('ae-crafting-returns',{
+    removed:function(S,m){
+      var receipt=m.me?.craftReceipt;
+      if(!receipt)return;
+      var cpu=AE_STATE.cpu(S,receipt.cpu),order=cpu?.order;
+      if(!order?.flights.some(function(f){return f.id===receipt.token&&f.craftReceiver===m.uid;}))return;
+      var result=AE_ORDERS.cancelPending(S,cpu);
+      if(!result.ok)order.failure={code:result.code};
+    }
+  });
   root.AE_CRAFTING = { start: start, recipeFor: recipeFor, canonical: canonical, isValidSlot: isValidSlot,
     prepare: prepare,
     tick: tick,

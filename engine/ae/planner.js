@@ -26,9 +26,9 @@
     });
   }
 
-  function consume(s,r,used){
+  function consume(s,r,used,exact){
     var left=r.amount,keys=[r.key].concat(r.alternatives||[]),entries=Object.keys(s.pool).map(function(id){return {id:id,row:s.pool[id]};});
-    function accepts(row){var actual=row.resource;return actual.kind===r.kind&&keys.some(function(k){return C.matches(k,actual.key);})&&
+    function accepts(row){var actual=row.resource;if(exact)return R.identity(actual)===R.identity(r);return actual.kind===r.kind&&keys.some(function(k){return C.matches(k,actual.key);})&&
       (!r.attributes||JSON.stringify(R.stable(r.attributes))===JSON.stringify(R.stable(actual.attributes||{})));}
     entries=entries.filter(function(e){return accepts(e.row);}).sort(function(a,b){return Number(a.row.resource.key!==r.key)-Number(b.row.resource.key!==r.key);});
     if(!r.mixable&&r.alternatives&&r.alternatives.length){var full=entries.find(function(e){return e.row.produced+(s.available[e.id]||0)>=left;});entries=full?[full]:[];}
@@ -91,9 +91,9 @@
       });
     });
 
-    function* needG(s,r,path,used){
+    function* needG(s,r,path,used,exact){
       s.bytes=R.add(s.bytes,byteCost(r));
-      var left=consume(s,r,used);
+      var left=consume(s,r,used,exact);
       if(left){s=yield* produceG(s,R.amount(r,left),path);used.push(R.amount(r,left));}
       return s;
     }
@@ -119,19 +119,24 @@
         var next = choices.length > 1 ? copy(s) : s;
         var per = p.outputs.find(function(o) { return R.identity(o) === id; }).amount,
           physical = p.inputs.concat(p.reusable),
+          returns = p.returned || [],
           selfInput = R.merge(physical).find(function(o) { return R.identity(o) === id; });
-        if (selfInput) per -= selfInput.amount;
+        if (selfInput) {
+          var selfReturn=returns.find(function(o){return R.identity(o)===id;});
+          per -= selfInput.amount - (selfReturn?.amount || 0);
+        }
         if (per <= 0) {
           next.missing.push(r);
           next.issues.push({code: 'CYCLE', resource: r});
           if (!best) best = next;
           continue;
         }
-        var batches = Math.ceil(r.amount / per),
+        var allOutputs=R.merge(p.outputs.concat(returns)),
+          batches = Math.ceil(r.amount / per),
           required = R.scale(physical, batches),
-          produced = R.scale(p.outputs, batches);
+          produced = R.scale(allOutputs, batches);
         R.merge(physical).forEach(function(input) {
-          var output = p.outputs.find(function(o) { return R.identity(o) === R.identity(input); });
+          var output = allOutputs.find(function(o) { return R.identity(o) === R.identity(input); });
           if (!output || batches === 1) return;
           var reused = R.multiply(Math.min(input.amount, output.amount), batches - 1),left=reused,
             b = produced.find(function(q) { return R.identity(q) === R.identity(input); });
@@ -139,7 +144,11 @@
           b.amount -= reused;
         });
         var inputPlan=[];
-        for(var input of required){var allocated=[];next=yield* needG(next,input,path.concat(id),allocated);inputPlan.push(R.merge(allocated));}
+        for(var i=0;i<required.length;i++){
+          var allocated=[];
+          next=yield* needG(next,required[i],path.concat(id),allocated,(p.returnInputs||[]).includes(i));
+          inputPlan.push(R.merge(allocated));
+        }
         produced.forEach(function(out) { give(next, out); });
         var result = slot(next, r);
         if (result.produced < r.amount) throw new Failure('CYCLE', r);

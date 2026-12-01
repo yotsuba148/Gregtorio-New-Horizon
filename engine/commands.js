@@ -3,8 +3,14 @@
  var TX=root.GTTransactions,hooks={};
  function report(S,receipts){var lost=(receipts||[]).filter(function(p){return p.discarded>0;});if(lost.length&&hooks.onDiscard)hooks.onDiscard(S,lost);}
  function forgetDiscarded(S,item){if(!item.entityUid)return;var ids=new Set([item.entityUid]);(S.fx&&S.fx.machines||[]).forEach(function(m){if(m.location&&ids.has(m.location.parentUid))ids.add(m.uid);});if(S.fx)S.fx.machines=(S.fx.machines||[]).filter(function(m){return !ids.has(m.uid);});}
- function placeReward(boxes,item,exclude){var remaining=[TX.clone(item)],count=item.n==null?1:item.n,receipt={k:CONTENT.canonicalKey(item.k),n:count,toBag:0,toWarehouse:0,discarded:0};remaining[0].k=receipt.k;
-  for(var b=0;b<boxes.length&&remaining[0];b++){if(b===exclude)continue;var r=CORE.transferSlot({from:CORE.slotBox(remaining),index:0,to:CORE.slotBox(boxes[b]),n:count});receipt[b?'toWarehouse':'toBag']+=r.moved;}
+ function placeReward(boxes,item,exclude,drawers){var remaining=[TX.clone(item)],count=item.n==null?1:item.n,receipt={k:CONTENT.canonicalKey(item.k),n:count,toBag:0,toWarehouse:0,discarded:0};remaining[0].k=receipt.k;
+  if(exclude!==0)receipt.toBag=CORE.transferSlot({from:CORE.slotBox(remaining),index:0,to:CORE.slotBox(boxes[0]),n:count}).moved;
+  if(remaining[0]&&drawers){
+   var left=TX.count(remaining[0]),stored=drawers.deposit(remaining[0],left);
+   receipt.toWarehouse=stored;
+   if(stored)remaining[0]=stored===left?null:Object.assign(remaining[0],{n:left-stored});
+  }
+  for(var b=1;b<boxes.length&&remaining[0];b++){if(b===exclude)continue;var r=CORE.transferSlot({from:CORE.slotBox(remaining),index:0,to:CORE.slotBox(boxes[b]),n:count});receipt.toWarehouse+=r.moved;}
   receipt.discarded=count-receipt.toBag-receipt.toWarehouse;return receipt;
  }
 
@@ -55,10 +61,11 @@
    if(left)return{ok:false,code:'INPUT',missing:[{k:receipt.k,n:left}]};
    consumed.push(receipt);
   }
-  for(var p of produce){if(!Number.isSafeInteger(p.n)||p.n<=0)return{ok:false,code:'QUANTITY'};produced.push(placeReward(boxes,p));}
+  var drawers=opt?.collection&&root.WAREHOUSE_DRAWERS?.collectionPlan(S);
+  for(var p of produce){if(!Number.isSafeInteger(p.n)||p.n<=0)return{ok:false,code:'QUANTITY'};produced.push(placeReward(boxes,p,undefined,drawers));}
   if(opt&&opt.requireOutputSpace&&produced.some(function(p){return p.discarded>0;}))return{ok:false,code:'OUTPUT'};
   var spill=[];if(opt&&opt.drops)produced.forEach(function(p,i){if(p.discarded){spill.push(Object.assign({},produce[i],{n:p.discarded}));p.toDrops=p.discarded;p.discarded=0;}});
-  if(spill.length&&!DROPPED_ITEMS.valid(spill))return{ok:false,code:'QUANTITY'};if(!opt||opt.commit!==false){if(spill.length)DROPPED_ITEMS.ensure(S);commit(S,boxes);if(source&&sourceBox<0)source.endpoint.set(sourceRest);if(spill.length)DROPPED_ITEMS.add(S,spill);report(S,produced);}return{ok:true,consumed:consumed,produced:produced,moved:sourceUsed,remaining:sourceRest?(sourceRest.n==null?1:sourceRest.n):0,toDrops:produced.reduce(function(n,p){return n+(p.toDrops||0);},0),discarded:produced.reduce(function(n,p){return n+p.discarded;},0)};
+  if(spill.length&&!DROPPED_ITEMS.valid(spill))return{ok:false,code:'QUANTITY'};if(!opt||opt.commit!==false){if(spill.length)DROPPED_ITEMS.ensure(S);commit(S,boxes);if(drawers)drawers.commit();if(source&&sourceBox<0)source.endpoint.set(sourceRest);if(spill.length)DROPPED_ITEMS.add(S,spill);report(S,produced);}return{ok:true,consumed:consumed,produced:produced,moved:sourceUsed,remaining:sourceRest?(sourceRest.n==null?1:sourceRest.n):0,toDrops:produced.reduce(function(n,p){return n+(p.toDrops||0);},0),discarded:produced.reduce(function(n,p){return n+p.discarded;},0)};
  }
 
  function placePipe(S,kind,cell,pipeKey,opt){
@@ -110,20 +117,21 @@
   plan.allocations.forEach(function(a){if(positions[a.slot])moved[a.slot]=(moved[a.slot]||0)+a.n;});
   Object.keys(moved).forEach(function(slot){var source=flat[slot],n=moved[slot];additions.push(Object.assign({},source,{k:CONTENT.canonicalKey(source.k),n:n}));
    var p=positions[slot],s=boxes[p[0]][p[1]];s.n=(s.n==null?1:s.n)-n;if(!s.n)boxes[p[0]][p[1]]=null;});
-  var inputs=TX.planOutput(m.ins,additions,d.slots.in,function(k){return CORE.maxStack(k);});if(!inputs)return{ok:false,code:'SLOTS'};
+  var inputs=TX.planOutput(m.ins,additions,d.slots.in,function(k){return CORE.maxStack(k);},true);if(!inputs)return{ok:false,code:'SLOTS'};
   commit(S,boxes);m.ins=inputs;ENGINE.selectRecipe(m,r);return{ok:true,moved:additions.reduce(function(n,a){return n+a.n;},0)};
  }
  function pourPlan(S,m,k,opt){
   if(DEFS.of(m.k)&&DEFS.of(m.k).pipeOnly)return{ok:false,code:"PIPE_ONLY"};
   opt=opt||{};if(opt.kind!=null&&opt.kind!=='fin'&&opt.kind!=='energy')return{ok:false,code:'OUTPUT_SLOT'};
   if(opt.index!=null&&(!Number.isInteger(opt.index)||opt.index<0))return{ok:false,code:'SLOT'};
-  k=CONTENT.canonicalKey(k);var pair=GD.containerRegistry.find(function(p){return p.filled===k&&Number.isSafeInteger(p.amount)&&p.amount>0;});if(!pair)return{ok:false,code:'CONTAINER'};
+  k=CONTENT.canonicalKey(k);var cell=root.FLUID_CONTAINER_ITEMS?.cell(k),dynamic=!!cell?.amount;
+  var pair=dynamic?{filled:k,empty:cell.empty,fluid:cell.fluid,amount:cell.amount}:GD.containerRegistry.find(function(p){return p.filled===k&&Number.isSafeInteger(p.amount)&&p.amount>0;});if(!pair)return{ok:false,code:'CONTAINER'};
   var d=root.STRUCTURES?STRUCTURES.instance(m):DEFS.of(m.k),energy=opt.kind==='energy'||(!opt.kind&&d.steamPowered&&/^(steam|ic2steam)$/.test(pair.fluid));
   if(!ENGINE.networks.fluidAccepted(m,pair.fluid)||energy&&!/^(steam|ic2steam)$/.test(pair.fluid))return{ok:false,code:'FLUID'};
   var field=energy?'tanksEnergy':'tanksIn',tanks=m[field]||[],caps=energy?[d.steamCapacity]:ENGINE.networks.inputTankCaps(m,pair.fluid),room=0;
   caps.forEach(function(cap,i){if(opt.index!=null&&i!==opt.index)return;var t=tanks[i];if(!t||t.f===pair.fluid)room+=Math.max(0,cap-(t?t.mb:0));});
-  var have=owned(S,function(x){return x===k;}).reduce(function(n,x){return n+x.n;},0),max=Math.min(have,Math.floor(room/pair.amount));
-  return{ok:max>0,code:room<pair.amount?'TANK':'INPUT',max:max,pair:pair,field:field,caps:caps};
+  var have=owned(S,function(x){return x===k;}).reduce(function(n,x){return n+x.n;},0),available=dynamic?Math.ceil(room/pair.amount):Math.floor(room/pair.amount),max=Math.min(have,available);
+  return{ok:max>0,code:available?'INPUT':'TANK',max:max,pair:pair,field:field,caps:caps};
  }
  // Compatibility actions use the same container transaction as pointer/Shift input.
  function transferContainers(S,m,kind,indices,key,n,pair){
@@ -145,7 +153,14 @@
   if(DEFS.of(m.k)&&DEFS.of(m.k).pipeOnly)return{ok:false,code:'PIPE_ONLY'};
   index=index==null?0:index;if(!['fin','fout','energy'].includes(kind)||!Number.isInteger(index)||index<0)return{ok:false,code:'SLOT'};
   var d=DEFS.of(m.k),arr=kind==='fin'||kind==='fout'&&d&&d.sharedFluidStorage?m.tanksIn:kind==='energy'?m.tanksEnergy:m.tanksOut,tank=arr&&arr[index];if(!tank||!(tank.mb>0))return{ok:false,code:'EMPTY'};
-  var choices=[],minimum=Infinity;owned(S).sort(function(a,b){return Number(b.bag>0)-Number(a.bag>0);}).forEach(function(o){GD.containerRegistry.forEach(function(p){if(p.empty!==o.k||p.fluid!==tank.f||!Number.isSafeInteger(p.amount)||p.amount<=0)return;minimum=Math.min(minimum,p.amount);if(p.amount<=tank.mb)choices.push({pair:p,max:Math.min(o.n,Math.floor(tank.mb/p.amount))});});});
+  var choices=[],minimum=Infinity;owned(S).sort(function(a,b){return Number(b.bag>0)-Number(a.bag>0);}).forEach(function(o){
+   var cell=root.FLUID_CONTAINER_ITEMS?.cell(o.k);
+   if(cell&&!cell.amount){
+    var filled=FLUID_CONTAINER_ITEMS.converted(Object.assign(cell,{cell:true}),tank.f,Math.min(cell.capacity,tank.mb));
+    choices.push({pair:{empty:o.k,filled:filled.k,fluid:tank.f,amount:cell.capacity},max:Math.min(o.n,Math.ceil(tank.mb/cell.capacity))});
+   }
+   GD.containerRegistry.forEach(function(p){if(p.empty!==o.k||p.fluid!==tank.f||!Number.isSafeInteger(p.amount)||p.amount<=0)return;minimum=Math.min(minimum,p.amount);if(p.amount<=tank.mb)choices.push({pair:p,max:Math.min(o.n,Math.floor(tank.mb/p.amount))});});
+  });
   return{ok:choices.length>0,code:choices.length?null:minimum===Infinity?'CONTAINER':'FLUID_AMOUNT',minimum:minimum===Infinity?null:minimum,choices:choices,arr:arr,tank:tank};
  }
  function collectFluid(S,m,kind,index,n,filledKey){

@@ -24,6 +24,7 @@
   return{parts:[block(1,11,8),{k:coil.key,n:16},part(40+tier,hatches),part(51),part(61,2),part(71),part(81),part(90),part(91)],
    heat:blastHeat(coil,voltage*hatches),power:voltage*hatches*2,voltage:voltage,amperage:hatches*2,coil:coil.id-1,energyHatches:hatches};
  },{structureFields:['energyTier','energyHatches','coil'],heatOverclock:true,heatDiscount:true});
+ profiles.blastfurnace.portRequirements={energy:{min:1,max:2}};
  profiles.blastfurnace.heatLabel='当前炉温';
  profiles.blastfurnace.materialKey=function(m,cell,tile){
   var variant=m.structure&&m.structure.variant||m.buildPlan||{};
@@ -51,6 +52,7 @@
   return{parts:[block(8,0,11),block(8,1,1),block(5,0,1),part(40+tier,hatches),part(51,inputs),part(61,outputs),part(71),part(81),part(90)],
    power:DEFS.voltOf(tier)*hatches*2,voltage:DEFS.voltOf(tier),amperage:hatches*2,fluidInputTanks:Array(inputs).fill(16000),fluidOutputTanks:Array(outputs).fill(16000)};
  },{perfectOverclock:true,controlCircuit:true,fluidInputTanks:Array(4).fill(16000),fluidOutputTanks:Array(4).fill(16000),structureFields:['energyTier','energyHatches','fluidInputs','fluidOutputs']});
+ profiles.largechemicalreactor.portRequirements={energy:{min:1,max:2}};
  add('pyrolyseoven','热解炉',1159,'gt.recipe.pyro',function(v){var tier=Math.max(1,Math.min(5,v.energyTier|0)),coil=Math.max(0,Math.min(4,v.coil|0));
   return{parts:[{k:'gregtech:gt.blockcasingsNH@2',n:65},block(5,coil,9),part(40+tier),part(51),part(61),part(71),part(81),part(90),part(91)],
    power:DEFS.voltOf(tier)*2,voltage:DEFS.voltOf(tier),amperage:2,durationMultiplier:2/(1+coil)};
@@ -116,7 +118,6 @@
  function instance(m){
   var d=DEFS.of(m.k),s=m.structure;if(!d)return d;
   var custom=profile(m);if(custom&&custom.instance)return custom.instance(m,d);
-  if(d.smelteryPooledMelt)d=Object.assign({},d,{fluidOutputTanks:Array(Math.max(9,(m.tanksOut||[]).filter(Boolean).length+1)).fill(d.totalFluidOutputCapacity)});
   if(root.MULTIBLOCKS&&MULTIBLOCKS.managed(m)){MULTIBLOCKS.upgrade(m);return MULTIBLOCKS.instance(m,d);}
   if(d.castBasedCapacity){
    var r=m.job&&m.job.recipe||m.recipeLock&&CONTENT.recipe(m.recipeLock);

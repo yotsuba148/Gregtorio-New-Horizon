@@ -1,24 +1,24 @@
- 
- 
- 
- 
- 
- 
- 
- 
- 
- 
- 
- 
- 
- 
- 
- 
- 
- 
- 
- 
- 
+/* 小作坊：区 / 发电区 / 机器区 / 槽位
+ *
+ * 数据形状（存进 S.ws）：
+ *   {
+ *     seq: 1,                        // 区编号顺延用
+ *     areas: [{
+ *       id: 1, name: '1 号区',
+ *       power:   { slots: [ {id, name, gen: null | {k}} ] },
+ *       machine: { slots: [ {id, m:   null | {k}} ] },
+ *     }]
+ *   }
+ *
+ * 交互（用户定的：点选和拖动都要）：
+ *   - 点空槽位 -> 弹出机器清单，先挑类别再挑电压，选中就放进槽位
+ *   - 点有东西的槽位 -> 弹出小菜单：取回 / 换一台
+ *   - 从物品栏把机器拖到槽位 -> 放入
+ *   - 从槽位拖到另一个槽位 -> 直接搬家（不碰库存）
+ *
+ * 库存走 game.js 的 take / gain / have：放进去等于从仓库扣 1 件，
+ * 取回就还回仓库，不会凭空多出来。
+ */
 (function (root) {
   'use strict';
 
@@ -384,7 +384,8 @@
   function picker(S, a, key, slot, onSave, redraw) {
     var m = GD().machines;
     if (!m || !m.cats) {
-      root.alert('机器清单没加载（data/machines.js）');
+      var notice = modal('装一台机器');
+      notice.body.appendChild(el('p', '', '机器清单未加载。'));
       return;
     }
     var d = modal('装一台机器');
@@ -432,7 +433,7 @@
           '<span class="ws-tier-v t' + (t.t || 0) + '">' + t.tag + '</span>' +
           '<span class="ws-tier-c">库存 ' + n + '</span>';
         b.onclick = function () {
-          if (n <= 0) { b.title = '仓库里没有这台机器'; return; }
+          if (n <= 0) { b.title = '仓库没有这台机器'; return; }
           if (put(S, a.id, key, slot.id, t.k)) {
             onSave && onSave();
             d.shut();

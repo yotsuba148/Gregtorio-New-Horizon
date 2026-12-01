@@ -17,11 +17,12 @@
  function hasOre(k,tag){var idx=oreIndices[tag]||(oreIndices[tag]=index(C.data.ore[tag]||[]));return listed(idx,k);}
  function listed(idx,k){var item=C.item(k);return !!item&&(!!idx.exact[C.baseKey(k)]||!!idx.wild[item.id]);}
  function scrapAllowed(k){return whiteMode?listed(white,k):!listed(black,k);}
- var allKeys=Object.keys(C.items).filter(function(k){return C.items[k].meta!==32767;});
+ var retired=CONTENT_SCOPE.catalogRetirement.items;
+ var allKeys=Object.keys(C.items).filter(function(k){return C.items[k].meta!==32767&&!retired.has(k);});
  var scrap=C.canonicalKey('IC2:itemScrap@0');
  C.registerDynamicFamily('gt.recipe.recycler',{idPrefix:'adapter:recycler:',keys:allKeys,eut:1,
   searchText:function(k){return(GD.items[k]||k)+' '+k+(scrapAllowed(k)?' 废料 scrap':' 仅销毁原料');},
-  resolve:function(k){var item=C.item(k);if(!item||item.meta===32767)return null;var allowed=scrapAllowed(k);
+  resolve:function(k){var item=C.item(k);if(!item||item.meta===32767||retired.has(k))return null;var allowed=scrapAllowed(k);
    return{in:[{k:k,n:1}],out:allowed?[{k:scrap,n:1,chance:1250}]:[],durationTicks:45,eut:1,automationAllowed:allowed,
     notes:allowed?['每件原料有12.5%概率获得废料']:['回收黑名单：只销毁原料，不产废料；自动管道不送入此物品'],provenance:{backend:'GT5U RecyclerBackend',lists:'IC2 runtime recyclerBlacklist/recyclerWhitelist'}};
   }

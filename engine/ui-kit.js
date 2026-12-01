@@ -27,11 +27,44 @@
   flask:'M8 2h8m-6 0v7L4 20c0 1 1 2 2 2h12c1 0 2-1 2-2L14 9V2M7 15h10'
  };
  function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+ function toggle(text,on,attrs=''){
+  return '<button type="button" class="io-toggle" role="switch" aria-checked="'+!!on+'"'+attrs+'><span>'+esc(text)+'</span><i class="io-switch-track" aria-hidden="true"></i></button>';
+ }
+ function focus(target){
+  if(!target?.isConnected||target.closest('[hidden]')||target.disabled)return;
+  if(target.tabIndex<0&&!target.hasAttribute('tabindex'))target.setAttribute('tabindex','-1');
+  target.focus({preventScroll:true});
+ }
+ function createForm(host,trigger,fields,commit,replacement){
+  const existing=host.querySelector(':scope > .fx-board-create');
+  if(existing){focus(existing.querySelector('input'));return;}
+  const form=document.createElement('form');
+  form.className='fx-board-create';
+  form.innerHTML='<button type="submit" class="fx-tool">创建</button><button type="button" class="fx-tool">取消</button>';
+  form.prepend(...fields);
+  function close(){
+   form.remove();
+   focus(trigger.isConnected?trigger:replacement?.());
+  }
+  form.querySelector('[type="button"]').onclick=close;
+  form.addEventListener('keydown',e=>{
+   if(e.key!=='Escape'||e.isComposing||e.defaultPrevented)return;
+   e.preventDefault();e.stopPropagation();close();
+  });
+  form.addEventListener('submit',e=>{
+   e.preventDefault();
+   if(commit()!==false)close();
+  });
+  host.append(form);
+  focus(fields[0]);
+  fields[0].select();
+ }
+ function actionHelpAttributes(description){return description?' data-tip="'+esc(description)+'" data-tip-side="left"':'';}
  function glyph(id,size){return '<svg class="ui-glyph" viewBox="0 0 24 24" width="'+(size||16)+'" height="'+(size||16)+'" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+(paths[id]||paths.grid)+'"/></svg>';}
  function rotation(){return '<span class="rotation-control"><span>方向</span><button type="button" class="btn" data-rotate="-1" aria-label="逆时针旋转90度">↶</button><button type="button" class="btn" data-rotate="1" aria-label="顺时针旋转90度">↷</button></span>';}
  function item(k,size){size=size||32;return '<span class="ui-item-frame" style="--icon-size:'+size+'px">'+(typeof root.iconOrText==='function'?root.iconOrText(k,size):'')+'</span>';}
  function title(k,title,sub){return '<div class="ui-section-title">'+item(k,32)+'<div><h2>'+esc(title)+'</h2>'+(sub?'<p>'+esc(sub)+'</p>':'')+'</div></div>';}
- function empty(k,title,sub){return '<div class="ui-empty">'+item(k,32)+'<b>'+esc(title)+'</b><p>'+esc(sub||'')+'</p></div>';}
+ function empty(k,title,sub){return '<div class="ui-empty">'+item(k,32)+'<b>'+esc(title)+'</b>'+(sub?'<p>'+esc(sub)+'</p>':'')+'</div>';}
  function mount(scope){(scope||document).querySelectorAll('[data-ui-glyph]:empty').forEach(n=>{n.innerHTML=glyph(n.dataset.uiGlyph);});(scope||document).querySelectorAll('[data-ui-item]:empty').forEach(n=>{n.innerHTML=item(n.dataset.uiItem,32);});}
  function sync(node,next){
   if(node.nodeType!==next.nodeType||node.nodeName!==next.nodeName){node.replaceWith(next.cloneNode(true));return;}
@@ -53,5 +86,5 @@
   });old.forEach(function(node){if(!used.has(node))node.remove();});
  }
  function patch(host,html){if(!host)return;var next=document.createElement('div');next.innerHTML=html;children(host,next);}
- root.UI_KIT={rotation:rotation,glyph:glyph,item:item,title:title,empty:empty,mount:mount,sync:sync,patch:patch};
+ root.UI_KIT={rotation:rotation,glyph:glyph,item:item,title:title,empty:empty,mount:mount,sync:sync,patch:patch,actionHelpAttributes:actionHelpAttributes,toggle,focus,createForm};
 })(typeof window!=='undefined'?window:globalThis);

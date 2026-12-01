@@ -1,0 +1,181 @@
+#app #popup.noback:has(>.vein-window) {
+  right:0;
+  z-index:10001;
+}
+#app #popup .box.vein-window {
+  --vein-row-height:30px;
+  --vein-frame-extra:132px;
+  width:760px;
+  height:calc(var(--vein-row-height) * 8 + var(--vein-frame-extra));
+  background:rgba(39,34,28,calc(.94 + var(--panel-opacity,.56) * .06));
+}
+:root[data-ui-skin="light"] #app #popup .box.vein-window {
+  background:rgba(228,227,214,calc(.94 + var(--panel-opacity,.56) * .06));
+  color:#293934;
+  text-shadow:none;
+}
+#popup .vein-window > header {
+  box-sizing:border-box;
+  flex:none;
+  height:48px;
+  padding:8px 12px;
+  background:color-mix(in srgb,currentColor 5%,transparent);
+}
+#popup .vein-window > header > div {min-width:0}
+#popup .vein-window > header h3 {
+  min-width:0;
+  font-weight:600;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+#popup .vein-window > :is(.discovery-body,.space-dialog-body) {
+  flex:1;
+  padding:8px 10px 10px;
+  scrollbar-gutter:auto;
+}
+.vein-panel {
+  --vein-boundary:color-mix(in srgb,currentColor 16%,transparent);
+  --vein-fill:color-mix(in srgb,currentColor 5%,transparent);
+  container-type:inline-size;
+  font-size:var(--ui-font-body);
+  font-weight:400;
+  text-shadow:none;
+}
+.vein-toolbar {
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr);
+  align-items:center;
+  height:30px;
+  flex:none;
+  gap:10px;
+  margin-bottom:8px;
+}
+.vein-count,.vein-detail-count,.vein-amount {font-variant-numeric:tabular-nums;white-space:nowrap}
+.vein-count {
+  box-sizing:border-box;
+  width:64px;
+  padding:4px 8px;
+  border:1px solid var(--vein-boundary);
+  border-radius:5px;
+  background:var(--vein-fill);
+  text-align:center;
+}
+.vein-find,.vein-find label,.vein-row-actions {
+  display:flex;
+  align-items:center;
+  gap:5px;
+  white-space:nowrap;
+}
+.vein-find {justify-self:end;gap:8px}
+.vein-find label {font-size:var(--ui-font-support)}
+.vein-find input {
+  width:52px;
+  min-height:28px;
+  padding:3px 4px 3px 7px;
+  border:1px solid var(--vein-boundary);
+  border-radius:5px;
+  background:var(--scene-slot);
+  color:inherit;
+  color-scheme:dark;
+  font:inherit;
+  font-variant-numeric:tabular-nums;
+}
+:root[data-ui-skin="light"] .vein-find input {color-scheme:light}
+#popup .vein-panel .btn {min-height:25px;padding:2px 7px;font:inherit;font-size:var(--ui-font-support);line-height:1.2;border-radius:5px}
+.vein-panel .vein-primary,.vein-picker [data-vein-start] {
+  border-color:color-mix(in srgb,var(--hi,#d1aa69) 70%,var(--vein-boundary));
+  background:color-mix(in srgb,var(--hi,#d1aa69) 18%,var(--scene-slot));
+}
+.vein-panel .btn:disabled {cursor:default}
+.vein-lists {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:10px;
+  align-items:start;
+}
+.vein-column {min-width:0}
+.vein-list,.vein-detail .vein-ores {
+  border:1px solid var(--vein-boundary);
+  border-radius:6px;
+  overflow:hidden;
+}
+.vein-row,.vein-detail-row {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) 94px 52px 91px;
+  align-items:center;
+  gap:6px;
+  padding:2px 7px;
+  min-height:var(--vein-row-height);
+  box-sizing:border-box;
+}
+.vein-row + .vein-row,.vein-detail-row + .vein-detail-row {border-top:1px solid var(--vein-boundary)}
+.vein-row:is(:hover,:focus-within),.vein-detail-row:is(:hover,:focus-within) {background:var(--vein-fill)}
+.vein-row.vein-columns {min-height:22px;padding-top:0;border-inline:1px solid transparent;font-size:var(--ui-font-support)}
+.vein-list {min-height:calc(8 * var(--vein-row-height) + 2px)}
+.vein-name {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vein-panel .ore-icon {background:none}
+.vein-ore-icons {display:flex;align-items:center;gap:2px}
+.vein-ore-icon {
+  flex:0 0 22px;
+  height:23px;
+  display:grid;
+  place-items:center;
+  font-size:var(--ui-font-support);
+}
+.vein-amount {text-align:right}
+.vein-row-actions {justify-content:flex-end}
+.vein-panel .vein-abandon {background:transparent}
+.vein-panel .vein-abandon:hover {color:#df9a86;border-color:currentColor}
+#popup .vein-empty {margin:0;display:grid;min-height:68px;place-items:center}
+.vein-detail {display:flex;flex-direction:column;min-height:100%}
+.vein-detail .vein-ores {margin-bottom:10px}
+.vein-detail-count {justify-self:end}
+.vein-detail-row {grid-template-columns:minmax(0,1fr) 90px 70px 80px;min-height:42px}
+.vein-detail-ore {display:flex;align-items:center;gap:7px;min-width:0}
+.vein-tool-limit {font-size:var(--ui-font-support);color:#dbc18d}
+:root[data-ui-skin="light"] .vein-tool-limit {color:#705234}
+.vein-detail-row.excluded .vein-detail-ore,.vein-detail-row.excluded .vein-amount {opacity:.55}
+.vein-panel .vein-filter[aria-pressed="true"] {border-color:var(--hi)}
+.vein-detail .vein-picker {
+  min-height:0;
+  padding:8px;
+  margin-top:auto;
+  background:var(--vein-fill);
+  border:1px solid var(--vein-boundary);
+  box-shadow:none;
+  border-radius:6px;
+}
+.vein-picker .pkrow {gap:6px}
+.vein-picker input[type="range"] {flex:1;min-width:28px}
+.vein-picker input[data-num] {width:70px;color:inherit}
+.vein-picker .btn {white-space:nowrap}
+@media (max-height:800px) {
+  #app #popup .box.vein-window {--vein-row-height:26px;--vein-frame-extra:120px}
+  #popup .vein-window > header {height:44px;padding-block:6px}
+  #popup .vein-window > :is(.discovery-body,.space-dialog-body) {padding-block:6px 7px}
+  .vein-toolbar {margin-bottom:6px}
+  .vein-row.vein-columns {min-height:18px;padding-bottom:1px;line-height:1.3}
+  .vein-list .vein-row {padding-block:1px}
+  #popup .vein-row-actions .btn {min-height:22px}
+}
+@container (max-width:700px) {
+  .vein-row {gap:4px;padding-inline:5px}
+  .vein-row {grid-template-columns:minmax(0,1fr) 83px 43px 86px}
+  .vein-ore-icons {gap:1px}
+  .vein-ore-icon {flex-basis:20px}
+  .vein-ore-icon :is(.ic,.ore-icon) {zoom:.86}
+  .vein-row-actions {gap:3px}
+  #popup .vein-panel .btn {padding-inline:4px}
+}
+@container (max-width:570px) {
+  .vein-lists {grid-template-columns:minmax(0,1fr)}
+  .vein-list {min-height:0}
+}
+@container (max-width:405px) {
+  .vein-detail-row {grid-template-columns:minmax(0,1fr) 64px 43px 65px;gap:4px;padding-inline:5px}
+}
+@container (max-width:300px) {
+  .vein-toolbar {height:62px;gap:4px;align-content:start}
+  .vein-find {grid-column:1 / -1}
+}

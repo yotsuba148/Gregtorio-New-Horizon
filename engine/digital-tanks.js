@@ -15,7 +15,7 @@
   else return{ok:false,code:'ACTION'};return{ok:true};
  }
  function controls(m){if(!supported(m))return'';ensure(m);var E=function(s){return String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});};function button(id,label,on,tip){return'<button type="button" class="btn'+(on?' on':'')+'" data-tank-action="'+id+'" aria-pressed="'+!!on+'" data-tip="'+tip+'">'+label+'：'+(on?'开':'关')+'</button>';}
-  return'<section class="digital-tank-controls">'+button('lock','锁定流体',m.lockFluid,'空罐开启时，锁定下一种流入的流体')+button('overflow','溢出销毁',m.voidOverflow,'保留罐内流体，销毁超出容量的部分')+button('all','全部销毁',m.voidAll,'清空罐内流体，并销毁之后流入的流体')+'<label>锁定种类<input type="search" data-tank-fluid="1" placeholder="'+(m.lockFluid?'等待下一种流体':'搜索流体')+'" value="'+E(m.lockedFluid?FLUID_PRESENTATION.name(m.lockedFluid):'')+'"'+(m.voidAll?' disabled':'')+'></label></section>';
+  return'<section class="digital-tank-controls">'+button('lock','锁定流体',m.lockFluid,'空罐会锁定第一种流入的流体')+button('overflow','溢出销毁',m.voidOverflow,'只销毁超出容量的部分')+button('all','全部销毁',m.voidAll,'清空现有流体，之后流入的也会销毁')+'<label>锁定种类<input type="search" data-tank-fluid="1" placeholder="'+(m.lockFluid?'等待下一种流体':'搜索流体')+'" value="'+E(m.lockedFluid?FLUID_PRESENTATION.name(m.lockedFluid):'')+'"'+(m.voidAll?' disabled':'')+'></label></section>';
  }
  root.DIGITAL_TANKS={supported:supported,ensure:ensure,accepts:accepts,room:room,plan:plan,decorate:decorate,configure:configure,controls:controls};
 })(typeof window!=='undefined'?window:globalThis);

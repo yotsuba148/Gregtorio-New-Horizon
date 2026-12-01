@@ -29,7 +29,7 @@
  function cauldron(S){return root.RIVER_WASH?RIVER_WASH.ensure(S).pots[0]:MECHANISMS.ensure(S).deployments.cauldron;}
  function fill(S){return{ok:false,code:'WATER_NOT_REQUIRED'};}
  function hammer(S){var boxes=ENTITIES.storage(S).concat([Object.values(S.tools||{})]),found=null;
-  boxes.some(function(a){return a.some(function(s){if(s&&C.baseKey(s.k)==='gregtech:gt.metatool.01@12'&&s.dur>0){found=s;return true;}return false;});});return found;
+  boxes.some(function(a){return a.some(function(s){if(s&&C.baseKey(s.k)==='gregtech:gt.metatool.01@12'&&CRAFT_TOOLS.usable(s)){found=s;return true;}return false;});});return found;
  }
  // One render reads storage once. Matching still uses the registry's original
  // alias, ore-tag, wildcard and NBT rules; the buckets only narrow candidates.
@@ -53,20 +53,17 @@
   }};
  }
  function count(S,k,snapshot){return snapshot?snapshot.count(k):ENTITIES.storage(S).reduce(function(n,a){return n+a.reduce(function(n,s){return n+(s&&!s.entityUid&&C.matches(k,s.k)?s.n||1:0);},0);},0);}
- function execute(S,id,n){
-  var d=recipes[id];if(!d)return{ok:false,code:'RECIPE'};
-  if(d.kind==='wash'&&root.RIVER_WASH)return{ok:false,code:'QUEUE_REQUIRED'};
-  if(!Number.isSafeInteger(n)||n<1||n>64)return{ok:false,code:'COUNT'};
-  var tool=d.kind==='hammer'?hammer(S):null;
-  if(d.kind==='hammer'&&!tool)return{ok:false,code:'TOOL'};
-  // Each breaking/conversion operation costs 50+200 native durability units.
-  var wear=TOOL_WEAR.amount(S,d.kind==='hammer'?2.5*n:0);if(tool&&wear>0&&Math.ceil(tool.dur/2.5)<n)return{ok:false,code:'DURABILITY'};
-  var r=COMMANDS.exchange(S,[{k:d.input,n:n}],[{k:d.output,n:d.n*n}]);if(!r.ok)return r;
-  // exchange commits cloned inventory stacks. Resolve the retained hammer again
-  // before charging wear; the pre-transaction object is no longer the owned tool.
-  if(tool&&wear>0){tool=hammer(S);tool.dur-=wear;if(tool.dur<=0){for(var a of ENTITIES.storage(S))for(var i=0;i<a.length;i++)if(a[i]===tool)a[i]=null;for(var id in S.tools||{})if(S.tools[id]===tool)delete S.tools[id];}}
-  return Object.assign(r,{n:n,output:{k:d.output,n:d.n*n}});
+ function executeAll(S,id){
+  var recipe=recipes[id];
+  if(!recipe||recipe.kind!=='hammer')return{ok:false,code:'RECIPE'};
+  if(!hammer(S))return{ok:false,code:'TOOL'};
+  var ingredients=COMMANDS.owned(S,function(k){return C.matches(recipe.input,k);});
+  var n=ingredients.reduce(function(total,item){return total+item.n;},0);
+  if(!n)return{ok:false,code:'INPUT'};
+  var output={k:recipe.output,n:recipe.n*n};
+  var result=COMMANDS.exchange(S,ingredients,[output],{drops:true});
+  return result.ok?Object.assign(result,{n:n,output:output}):result;
  }
  function available(S,kind,snapshot){snapshot=snapshot||inventorySnapshot(S);return lists[kind].filter(function(r){return count(S,r.input,snapshot)>0;});}
- root.FIELDWORK={recipes:recipes,lists:lists,register:register,count:count,inventorySnapshot:inventorySnapshot,available:available,execute:execute,fill:fill,cauldron:cauldron,hammer:hammer};
+ root.FIELDWORK={recipes:recipes,lists:lists,register:register,count:count,inventorySnapshot:inventorySnapshot,available:available,executeAll:executeAll,fill:fill,cauldron:cauldron,hammer:hammer};
 })(typeof window!=='undefined'?window:globalThis);

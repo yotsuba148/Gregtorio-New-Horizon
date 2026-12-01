@@ -1,5 +1,6 @@
 (function(root){
  'use strict';
+ var LOGISTICS_INTERVAL_TICKS=5;
  var sessions=new WeakMap(),effects=new WeakMap(),afterMachines=new Map(),active=null;
  function emit(S,event){var pending=effects.get(S);if(!pending)effects.set(S,pending=[]);pending.push(event);}
  function takeEffects(S){var pending=effects.get(S)||[];effects.delete(S);return pending;}
@@ -10,7 +11,7 @@
  function stepBoards(S,f,tick){
   var context={state:S,tick:tick,world:{state:S,environmentFor:function(m){return STRUCTURES.environment(m,S);}}},changed=false;
   ENGINE.tick=tick;
-  ENGINE.networks.power(f,tick);
+  ENGINE.networks.power(f,tick,S);
   if(root.AE_FACTORY&&AE_FACTORY.before(S,tick))changed=true;
   if(ENGINE.otherStep(S,tick))changed=true;
   if(SPACE_FACILITIES.tick(S,tick))changed=true;
@@ -20,7 +21,7 @@
   if(LINE_STORAGE.tick(f,tick))changed=true;
   if(ITEM_FILTERS.tick(f,tick))changed=true;
   if(root.TYPE_FILTERS&&TYPE_FILTERS.tick(f,tick))changed=true;
-  if(tick%5===0&&ENGINE.networks.items(f,tick)+ENGINE.networks.fluids(f,tick)>0)changed=true;
+  if(tick%LOGISTICS_INTERVAL_TICKS===0&&ENGINE.networks.items(f,tick)+ENGINE.networks.fluids(f,tick)>0)changed=true;
   if(root.AE_FACTORY&&AE_FACTORY.after(S,tick,true))changed=true;
   if(DROPPED_ITEMS.tick(S))changed=true;
   return changed;
@@ -46,5 +47,5 @@
   if(maps.size&&root.TYPE_FILTERS)await TYPE_FILTERS.prepareIndex(pause);
   for(var map of maps)await CONTENT.prepareProcessing(map,pause);
  }
- root.SIMULATION={Session:Session,session:session,current:current,prepareLoadedRecipes:prepareLoadedRecipes,step:step,emit:emit,takeEffects:takeEffects,registerAfterMachines:function(id,fn){if(afterMachines.has(id)||typeof fn!=='function')throw Error('Invalid simulation phase '+id);afterMachines.set(id,fn);}};
+ root.SIMULATION={LOGISTICS_INTERVAL_TICKS:LOGISTICS_INTERVAL_TICKS,Session:Session,session:session,current:current,prepareLoadedRecipes:prepareLoadedRecipes,step:step,emit:emit,takeEffects:takeEffects,registerAfterMachines:function(id,fn){if(afterMachines.has(id)||typeof fn!=='function')throw Error('Invalid simulation phase '+id);afterMachines.set(id,fn);}};
 })(typeof window!=='undefined'?window:globalThis);

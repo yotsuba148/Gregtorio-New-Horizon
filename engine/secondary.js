@@ -13,8 +13,8 @@
  // Static brewingRecipes share the ordinary processor. Potion-name fallback
  // transformations in checkRecipe are not represented by those static records.
  CONTENT.alias('brewery','gt.recipe.brewer');
- GD.machines.cats.push({id:'brewery',cn:'酿造机',en:'Brewery',slots:{in:1,out:0,fluid:1},tiers:[1,2,3,4].map(function(t){
-  var k='gregtech:gt.blockmachines@'+(490+t),name=DEFS.tagOf(t)+' 酿造机';GD.items[k]=name;
+ GD.machines.cats.push({id:'brewery',cn:'酿造室',en:'Brewery',slots:{in:1,out:0,fluid:1},tiers:[1,2,3,4].map(function(t){
+  var k='gregtech:gt.blockmachines@'+(490+t),name=DEFS.tagOf(t)+' '+['基础酿造室','进阶酿造室','进阶酿造室 II','进阶酿造室 III'][t-1];GD.items[k]=name;
   if(GD.faceIcons)GD.faceIcons[k]='modicons/face/gt_brewery_'+(490+t)+'.png';
   return{t:t,tag:DEFS.tagOf(t),k:k,name:name,fluidCapacity:8000*Math.pow(2,t)};
  })});

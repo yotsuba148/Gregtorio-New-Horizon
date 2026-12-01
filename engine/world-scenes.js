@@ -1,4 +1,4 @@
-/* Idle adaptation: consolidated acquisition and repeatable village exploration. */
+/* Idle adaptation: consolidated resource acquisition. */
 (function(root){
  'use strict';var C=CONTENT;
  var names={forest:'林地',river:'河岸',meadow:'草地花丛',village:'村庄',pasture:'牧场',cave:'岩壁洞穴',wilds:'荒野狩猎',smallOres:'零散小矿石',nether:'下界荒野',fortress:'下界要塞',adventure:'冒险挑战'};
@@ -11,19 +11,28 @@
  ACTIVITIES.definitions.gather_goldenrod.name='采摘麒麟草';
  ['gather_poppies','gather_dandelions','gather_white_tulips','gather_goldenrod'].forEach(function(id){ACTIVITIES.definitions[id].worldAdvanced=true;});
  function add(d){d.effortTimeIsIdleDesign=true;GD.sources.push(d);ACTIVITIES.register(d);}
- add({id:'forage_meadow',name:'草地搜集',dim:'overworld',time:12,scene:'草地花丛',out:[['minecraft:wheat_seeds@0',1],['Natura:barley.seed@1',1]],outputDescription:'小麦种子、棉花种子各 ×1，另有一株普通花',
+ const flowerActions=['gather_poppies','gather_dandelions','gather_white_tulips','gather_goldenrod','gather_glowflower'];
+ GD.sources=GD.sources.filter(source=>!flowerActions.includes(source.id));
+ const flowerDrops=flowerActions.map(id=>({k:ACTIVITIES.definitions[id].out[0][0],n:1,weight:1}));
+ const flowers=flowerDrops.map(({k})=>C.item(k).name).join('、');
+ add({id:'gather_flowers',name:'采集花朵',time:15,timing:'search',dim:'overworld',group:'meadow',
+  icon:flowerDrops[0].k,out:[[flowerDrops[0].k,1]],randomOutputs:flowerDrops,
+  hoverDescription:flowers+'，各 '+100/flowerDrops.length+'%'});
+ var meadowRewards='小麦种子、棉花种子各 ×1，另有一株普通花';
+ ACTIVITIES.register({id:'forage_meadow',name:'草地搜集',dim:'overworld',time:12,scene:'草地花丛',out:[['minecraft:wheat_seeds@0',1],['Natura:barley.seed@1',1]],outputDescription:meadowRewards,hoverDescription:meadowRewards,
   outcome:function(S,a){var flower=['minecraft:red_flower@0','minecraft:yellow_flower@0','minecraft:red_flower@6','BiomesOPlenty:flowers2@4'][ACTIVITIES.random(a,4)];return[{k:'minecraft:wheat_seeds@0',n:1},{k:'Natura:barley.seed@1',n:1},{k:flower,n:1}];}});
- add({id:'village_forage',name:'搜集村庄农田',dim:'overworld',scene:'村庄',time:20,out:[['minecraft:carrot@0',2],['minecraft:potato@0',2]],outputDescription:'胡萝卜、马铃薯各 ×2，可带回种植'});
- // Native furnace/casting component catalogue. Villages salvage individual
- // parts using world-flow.js; no whole-kit reward or guarantee is registered.
- var kit=[['TConstruct:Smeltery@0',1],['TConstruct:Smeltery@2',18],['TConstruct:Smeltery@1',1],['TConstruct:LavaTank@0',1],['TConstruct:SearedBlock@0',1],['TConstruct:SearedBlock@2',1],['TConstruct:SearedBlock@1',2],['TConstruct:Smeltery@11',2],['TConstruct:metalPattern@0',1],['TConstruct:metalPattern@2',1]];
- add({id:'village_search',name:'寻找村庄',dim:'overworld',scene:'村庄',icon:'minecraft:carrot@0',time:90,out:[]});
- function search(id,name,dim,scene,output){
-  add({id:id,name:name,dim:dim,scene:scene,time:GD.looseOreSearchSeconds,timing:'search',
+ const seedSearches=[['find_cotton','寻找棉花','Natura:barley.seed@1'],['find_wheat','寻找小麦','minecraft:wheat_seeds@0']];
+ for(const [id,name,key] of seedSearches){
+  const reward=(GD.items[key]||C.item(key).name)+' ×1';
+  add({id,name,time:60,timing:'search',dim:'overworld',group:'meadow',out:[[key,1]],outputDescription:reward,hoverDescription:reward});
+ }
+ var kit=[['TConstruct:Smeltery@0',1],['TConstruct:Smeltery@2',18],['TConstruct:Smeltery@1',1],['TConstruct:LavaTank@0',1],['TConstruct:SearedBlock@0',1],['TConstruct:SearedBlock@2',1],['TConstruct:SearedBlock@1',2]];
+ function search(id,name,dim,scene,output,time=GD.looseOreSearchSeconds){
+  add({id:id,name:name,dim:dim,scene:scene,time:time,timing:'search',
    repeatable:false,out:[[output,1]]});
  }
- search('find_poor_realgar','寻找贫瘠雄黄矿石','nether',names.nether,'gregtech:gt.metaitem.01@5913');
- search('find_poor_amethyst','寻找贫瘠紫水晶矿石','twilight',names.smallOres,'gregtech:gt.metaitem.01@5509');
+ POOR_ORE_SEARCHES.at('nether').forEach(function(d){d.scene=names.nether;add(d);});
+ POOR_ORE_SEARCHES.at('twilight').forEach(function(d){d.scene=names.smallOres;add(d);});
  add({id:'slime_island_search',name:'搜刮黏黏',icon:'TConstruct:slime.sapling@0',time:300,dim:'overworld',group:'exploration',
   out:[['TConstruct:slime.gel@1',16],['TConstruct:slime.gel@0',8],['TConstruct:slime.sapling@0',1]]});
  add({id:'gather_wild_resin',name:'采集野生橡胶树脂',time:24,dim:'overworld',group:'forest',
@@ -43,11 +52,11 @@
   if(id.startsWith('village_'))return'village';
   if(s.group==='forest'||['chop_tree','gather_rubberwood'].includes(id))return'forest';
   if(['dig_gravel','dig_sand','dig_clay','cut_reed','get_water'].includes(id))return'river';
-  if(['forage_meadow','gather_mystical_flowers','gather_poppies','gather_dandelions','gather_white_tulips','gather_goldenrod'].includes(id))return'meadow';
+  if(s.group==='meadow'||['forage_meadow','gather_mystical_flowers','gather_poppies','gather_dandelions','gather_white_tulips','gather_goldenrod'].includes(id))return'meadow';
   if(['gather_wool','hunt_cattle','gather_feathers','gather_eggs'].includes(id))return'pasture';
   if(['mine_cobble','mine_obsidian','dig_dirt','get_lava','gather_glowflower'].includes(id))return'cave';
   if(s.dim==='nether')return['hunt_blazes','hunt_wither_skeletons','gather_netherwart'].includes(id)?'fortress':'nether';
   return'wilds';
  }
- root.WORLD_SCENES={names:names,groupOf:groupOf,villageState:function(S){return WORLD_DISCOVERY.villages(S);},smelteryKit:kit};
+ root.WORLD_SCENES={names:names,groupOf:groupOf,smelteryKit:kit};
 })(typeof window!=='undefined'?window:globalThis);

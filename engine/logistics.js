@@ -79,7 +79,7 @@
    for(var side=0;side<4;side++){
     if(!passage(f,'item',n.k,side,idx))continue;
     var nk=near(n.k,side);if(f.item[nk]&&!seen[nk])queue.push({k:nk,cost:cost,path:path});
-    else {var sink=this.sink(f,idx,nk,(side+2)%4,item);if(sink&&root.CORE.roomFor(sink.box,item.k)>0)out.push({sink:sink,path:path,cost:cost});}
+    else {var sink=this.sink(f,idx,nk,(side+2)%4,item);if(sink&&TRANSPORT_PORTS.itemRoom(sink,item)>0)out.push({sink:sink,path:path,cost:cost});}
    }
   }
   out.sort(function(a,b){return a.cost-b.cost;});return out;
@@ -93,6 +93,8 @@
   });
   return budgets;
  };
+ Network.prototype.enableItemPipeSamples=function(){if(!this.itemPipeSamples)this.itemPipeSamples=new WeakMap();};
+ Network.prototype.itemPipeSample=function(pipe){return this.itemPipeSamples?.get(pipe);};
  Network.prototype.sendItem=function(f,tick,idx,budgets,from,slot,target,cover,limit,min){
    var self=this;
    var item=from.box.arr[slot];if(!item||!target)return 0;
@@ -103,7 +105,18 @@
     if(cover&&cover.keep!=null)n=Math.min(n,Math.max(0,CORE.count(from.box.arr,item.k)-cover.keep));
     if(r.sink.limit)n=Math.min(n,r.sink.limit(item));if(n<=0||min&&n<min)continue;
     var result=TRANSPORT_PORTS.moveItem(from,slot,r.sink,n,min);
-    if(result.moved){r.path.forEach(function(k){budgets[k].remaining--;if(!f.item[k].transfers)f.item[k].windowStart=tick;f.item[k].transfers=(f.item[k].transfers||0)+1;});return result.moved;}
+    if(result.moved){
+     var pipes=f.item,samples=self.itemPipeSamples;
+     r.path.forEach(function(k){
+      var pipe=pipes[k];budgets[k].remaining--;if(!pipe.transfers)pipe.windowStart=tick;pipe.transfers=(pipe.transfers||0)+1;
+      if(samples){
+       var sample=samples.get(pipe);
+       if(!sample){sample={key:null,moved:0};samples.set(pipe,sample);}
+       sample.key=item.k;sample.moved=result.moved;
+      }
+     });
+     return result.moved;
+    }
    }
    return 0;
  };
@@ -232,19 +245,24 @@
   Object.keys(f.fluid).forEach(function(k){var p=f.fluid[k],t=p.tanks.find(Boolean);p.f=t?t.f:null;p.mb=t?t.mb:0;});
   return moved;
  };
- Network.prototype.power=function(f,tick){
-  if(root.BLUEPRINTS&&f.blueprints){var self=this;return root.BLUEPRINTS.networkViews(f).reduce(function(n,b){return n+self.power(b,tick);},0);}
+ Network.prototype.power=function(f,tick,state){
+  if(!state&&root.ENGINE)state=ENGINE.state;
+  if(root.BLUEPRINTS&&f.blueprints){var self=this;return root.BLUEPRINTS.networkViews(f).reduce(function(n,b){return n+self.power(b,tick,state);},0);}
   if(root.MULTIBLOCKS)f=MULTIBLOCKS.powerBoard(f);
   var self=this,active=this.machines(f,'power').filter(root.ENTITIES.active),wireUse={},inputUse={},sent={},changed=0;
   function bufferSource(m){return!!(m._powerRelay||self.instance(m).energyRelay);}
-  var gens=active.filter(function(m){var d=self.instance(m);if(!d)return false;return !!d.generator||!!m._powerRelay||!!(d.energyRelay&&m.emitEnergy)||!!(root.MULTIBLOCK_POWER&&m.structure&&m.structure.ports&&MULTIBLOCK_POWER.dynamos(m).length);});
-  var fuelGens={};gens.forEach(function(g){var d=self.instance(g),hook=root.ENGINE&&ENGINE.behavior?ENGINE.behavior(d.behavior):null;if(hook&&hook.generatorTick)fuelGens[g.uid]=1;});
+  var gens=active.filter(function(m){var d=self.instance(m);if(!d)return false;if(root.MACHINE_CONTROL?.smallOff(m,d)){if(m._pushed)m._pushed=0;return false;}return !!d.generator||!!m._powerRelay||!!(d.energyRelay&&m.emitEnergy)||!!(root.MULTIBLOCK_POWER&&m.structure&&m.structure.ports&&MULTIBLOCK_POWER.dynamos(m).length);});
   var available={};active.filter(function(m){return self.instance(m)&&bufferSource(m);}).forEach(function(m){available[m.uid]=Math.max(0,m.eu-(self.instance(m).minimumOutputEnergy||0));if(m._port)Object.defineProperty(m._port,'_powerIO',{value:{input:0,output:0},configurable:true,writable:true,enumerable:false});});
-  gens.forEach(function(g){if(!fuelGens[g.uid])return;if(!bufferSource(g))root.ENGINE.generators.tick(g,tick);});
+  gens.forEach(function(g){
+   if(bufferSource(g))return;
+   var d=self.instance(g),hook=root.ENGINE&&ENGINE.behavior?ENGINE.behavior(d.behavior):null;
+   if(typeof hook?.generatorTick==='function')hook.generatorTick(g,d,state);
+   else if(hook?.generatorTick)root.ENGINE.generators.tick(g,tick);
+  });
   var consumers=active.filter(function(m){var d=self.instance(m);return d&&!d.generator&&!d.steamPowered&&d.energyCapacity>0;});
   // 推电：发电机按输出项往相邻导线推，导线建图转发，终端被动接收。
   if(root.POWER_ADAPTER&&root.POWER_PACKET_RUNNER&&root.GD&&GD.powerPush){
-    var emitters=gens.concat(consumers.filter(function(m){var d=self.instance(m);return !gens.includes(m)&&d&&(d.transformer||d.energyRelay);}));
+    var emitters=gens.concat(consumers.filter(function(m){var d=self.instance(m);return !gens.includes(m)&&d&&(d.transformer||d.energyRelay)&&!root.MACHINE_CONTROL?.smallOff(m,d);}));
     if(!emitters.length)return 0;
     var idx=Object.keys(f.wire||{}).length?this.grid(f):{};
     var wires=root.POWER_ADAPTER.wires(f,function(v){var kk=v&&v.pipeKey||v;return (root.GD&&GD.logisticsDefinitions&&GD.logisticsDefinitions[kk])||self.def(kk,'wire')||{};},function(b,c){return root.PIPE_CONNECTIONS?PIPE_CONNECTIONS.mask(b,'wire',c,idx):15;});
@@ -252,17 +270,16 @@
     consumers.forEach(function(m){m._accAmps=0;});
     active.forEach(function(m){if(m._port)Object.defineProperty(m._port,'_powerIO',{value:{input:0,output:0},configurable:true,writable:true,enumerable:false});});
     function endpointOf(m,d){
-      function maxAmps(){
-        if(d.transformer&&root.POWER_TRANSFORMER){root.POWER_TRANSFORMER.ensure(m,d);return root.POWER_TRANSFORMER.volts(m,d).inAmps||1;}
-        return d.amperage==null?2:d.amperage;
-      }
+      var behavior=root.ENGINE&&ENGINE.behavior(d.behavior), maxA=d.amperage==null?2:d.amperage;
+      if(d.transformer&&root.POWER_TRANSFORMER){root.POWER_TRANSFORMER.ensure(m,d);maxA=root.POWER_TRANSFORMER.volts(m,d).inAmps||1;}
+      else if(behavior&&behavior.inputAmps)maxA=behavior.inputAmps(m,d,state);
       if(d.energySink)return {
         canAccept:function(){return true;},
         offer:function(volt,a){var n=Math.max(1,a|0);m.energyDisposed=(m.energyDisposed||0)+n*volt;recordPowerInput(self,m,tick,volt,n);return n;}
       };
       return {
-        canAccept:function(volt,a){var cap=d.volt;if(d.transformer&&root.POWER_TRANSFORMER)cap=root.POWER_TRANSFORMER.volts(m,d).inVolt||cap;if(volt>cap)return false;if((m._accAmps||0)>=maxAmps())return false;var room=(d.energyCapacity||0)-(m.eu||0);return room>=volt;},
-        offer:function(volt,a){var maxA=maxAmps();var n=Math.min(a,maxA-(m._accAmps||0),Math.floor(((d.energyCapacity||0)-(m.eu||0))/volt));if(n<=0)return 0;m._accAmps=(m._accAmps||0)+n;m.eu=(m.eu||0)+n*volt;if(m._powerRelay&&m._port&&m._port._powerIO)m._port._powerIO.input+=n*volt;recordPowerInput(self,m,tick,volt,n);return n;}
+        canAccept:function(volt,a){var cap=d.volt;if(d.transformer&&root.POWER_TRANSFORMER)cap=root.POWER_TRANSFORMER.volts(m,d).inVolt||cap;if(volt>cap)return false;if((m._accAmps||0)>=maxA)return false;var room=(d.energyCapacity||0)-(m.eu||0);return room>=volt;},
+        offer:function(volt,a){var n=Math.min(a,maxA-(m._accAmps||0),Math.floor(((d.energyCapacity||0)-(m.eu||0))/volt));if(n<=0)return 0;m._accAmps=(m._accAmps||0)+n;m.eu=(m.eu||0)+n*volt;if(m._powerRelay&&m._port&&m._port._powerIO)m._port._powerIO.input+=n*volt;recordPowerInput(self,m,tick,volt,n);return n;}
       };
     }
     var terms=[],direct={};
@@ -293,7 +310,7 @@
     }
     var transmitted=new Map(),cableLoss=0;
     var list=emitters.map(function(g){
-      var inst=self.instance(g),outs=POWER_OUTPUTS.of(g,inst).map(function(o){return output(g,o);}).filter(Boolean);
+      var inst=self.instance(g),outs=POWER_OUTPUTS.of(g,inst,state).map(function(o){return output(g,o);}).filter(Boolean);
       var owner=g._owner||g,source=g._port||g;
       transmitted.set(owner,0);
       return {m:g,d:Object.assign({},inst,{outputs:outs}),available:bufferSource(g)?function(){return Math.min(available[g.uid],Math.max(0,(g.eu||0)-(inst.minimumOutputEnergy||0)));}:null,draw:function(sentEU,receivedEU,cost){
@@ -306,7 +323,7 @@
         transmitted.set(owner,transmitted.get(owner)+sentEU);
       }};
     });
-    var run=root.POWER_PACKET_RUNNER.tick({wires:wires,generators:list,terminals:terms,direct:direct});
+    var run=root.POWER_PACKET_RUNNER.tick({wires:wires,generators:list,terminals:terms,direct:direct,reuseRoute:true});
     if(cableLoss)f.energyLoss=(f.energyLoss||0)+cableLoss;
     transmitted.forEach(function(sentEU,owner){owner._pushed=sentEU;});
     return run.delivered?1:0;
@@ -360,7 +377,7 @@
    return null;
   }
   consumers.forEach(function(m){var d=self.instance(m);function room(){return d.energySink?Number.MAX_SAFE_INTEGER:d.energyCapacity-m.eu;}if(room()<=0)return;
-   var possible=candidates(m);for(var gi=0;gi<possible.length;gi++){if(room()<=0||(inputUse[m.uid]||0)>=d.amperage)break;var g=gens[possible[gi]],gd=self.instance(g),maxPackets=gd.amperage,debit=gd.outputDrain||gd.volt;
+   var possible=candidates(m);for(var gi=0;gi<possible.length;gi++){if(room()<=0||(inputUse[m.uid]||0)>=d.amperage)break;var g=gens[possible[gi]],gd=self.instance(g),maxPackets=ENGINE.behavior(gd.behavior)?.outputAmps?.(g,gd,state) ?? gd.amperage,debit=gd.outputDrain||gd.volt;
     while((sent[g.uid]||0)<maxPackets&&(inputUse[m.uid]||0)<d.amperage&&g.eu>=debit+(gd.minimumOutputEnergy||0)&&(!bufferSource(g)||available[g.uid]>=gd.volt)&&room()>0){
      if(g.uid===m.uid)break;var route=path(g,m);if(!route)break;var voltage=gd.volt-route.loss;
      if(voltage<=0)break;

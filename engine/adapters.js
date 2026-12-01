@@ -3,8 +3,8 @@
  'use strict';
  var c=root.CONTENT;
  // GT5U FurnaceBackend: smelting registry -> 128 ticks, 4 EU/t.
- c.data.furnace.forEach(function(row,i){
-  c.registerRecipe({id:'adapter:furnace:'+i,map:'gt.recipe.e_furnace',in:[{k:c.data.items[row[0]].k,n:1}],
+ RECIPE_INTEGRITY.furnaces().forEach(function(i){var row=c.data.furnace[i];
+  c.registerRecipe({id:'adapter:furnace:'+i,map:'gt.recipe.e_furnace',jeiVariants:true,in:[{k:c.data.items[row[0]].k,n:1}],
    out:[{k:c.data.items[row[1]].k,n:row[2]}],durationTicks:128,eut:4,source:'GT5U FurnaceBackend + runtime furnace'});
  });
  root.FUEL_RULES={

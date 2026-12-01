@@ -4,13 +4,17 @@
   const g=(id,meta)=>'gregtech:gt.'+id+'@'+meta;
   const m=(id,meta=0)=>'minecraft:'+id+'@'+meta;
   const item=(id,meta=0)=>'cropsnh:'+id+'@'+meta;
-  const rack=item('cropSticks'), fert=item('fertilizer'), lens=item('plantLens'), spade=item('spade');
-  const soil=m('farmland'), enrich='cropsnh.enrichedFertilizer', liquid='cropsnh.fertilizer';
+  const rack=item('cropSticks'), lens=item('plantLens'), spade=item('spade');
+  const {item:fert, enriched:enrich, liquid, oldLiquid}=FERTILIZER_CONTENT;
+  const soil=m('farmland');
   const casing=item('cropsnh.casings1'), bed=t=>item('cropsnh.seedBed',t-2);
   const key=n=>g('blockmachines',n), part=(k,n=1)=>({k,n}), fluid=(f,mb)=>({f,mb});
+  const hullIds=[10,11,12,13,14,15,16,17,18,19,11230,11231,11232,11233];
+  const hull=tier=>key(hullIds[tier]);
+  const fluidInputHatchIds=[50,51,52,53,54,55,56,57,58,59,12097,12098,12099,12100];
   const catalog=new Set(GD.catalog);
   const ore=tag=>Array.from(new Set((C.data.ore[tag]||[]).map(i=>C.canonicalKey(C.data.items[i].k))));
-  const file=g('metatool.01',18), mallet=g('metatool.01',14), hammer=g('metatool.01',12);
+  const gtTool=type=>TOOL_CLEANUP.toolByType.get(type);
   function add(k,name,icon,maxStack=64) {
     const [id,meta]=k.split('@');
     C.registerItem({k,base:k,id,meta:+meta,maxStack,name});
@@ -18,14 +22,15 @@
     if (!catalog.has(k)) {catalog.add(k);GD.catalog.push(k);}
   }
   function shaped(id,out,n,rows,materials) {
-    const chars=Object.keys(materials), slots=chars.map(c=>[materials[c]].flat());
-    if (slots.some(list=>!list.length)) throw Error('缺少农业合成原料 '+id);
-    if (!GD.craft.some(r=>r.id==='craft:cropsnh_'+id)) {
-      GD.craft.push({id:'craft:cropsnh_'+id,out,n,slots,grid:rows.join('').split('').map(c=>chars.indexOf(c)),width:3,height:3});
-    }
+    const cells=rows.flatMap(row=>Array.from(row,c=>{
+      if(c===' ')return null;
+      if(!Object.hasOwn(materials,c))throw Error('缺少农业合成原料 '+id+' '+c);
+      return materials[c];
+    }));
+    C.registerWorkbenchRecipe('cropsnh_'+id,out,n,3,rows.length,cells);
   }
   function batch(id,map,eut,seconds,ins,out,fin=[],fout=[],req=[]) {
-    C.registerRecipe({id:'cropsnh:'+id,map:'gt.recipe.'+map,eut,durationTicks:Math.floor(seconds*20),in:ins,out,fin,fout,req});
+    C.registerRecipe({id:'cropsnh:'+id,map:'gt.recipe.'+map,jeiVariants:true,eut,durationTicks:Math.floor(seconds*20),in:ins,out,fin,fout,req});
   }
   GD.faceIcons=GD.faceIcons||{};
   GD.gridFaceIcons=GD.gridFaceIcons||{};
@@ -46,11 +51,12 @@
   add(soil,'耕地','farmland');
   add(casing,'砖砌农业机械方块','brickedAgriculturalCasing');
   C.itemAliases['IC2:blockCrop@0']=rack;
-  GD.fluids[liquid]='肥料';
+  GD.fluids[liquid]='流体肥料';
   GD.fluids[enrich]='富集肥料';
+  if (!GD.fluidIcons.icons[liquid] && GD.fluidIcons.icons[oldLiquid]) GD.fluidIcons.icons[liquid]=GD.fluidIcons.icons[oldLiquid];
   shaped('sticks',rack,4,['L L','L L','   '],{L:ore('stickLongWood')});
-  shaped('lens',lens,1,[' fL',' Sr','S  '],{f:file,L:ore('lensGlass'),S:m('stick'),r:mallet});
-  shaped('spade',spade,1,['fPh','PSP',' T '],{f:file,P:ore('plateTripleSteel'),h:hammer,S:m('iron_shovel'),T:ore('stickLongWood')});
+  shaped('lens',lens,1,[' fL',' Sr','S  '],{f:gtTool('file'),L:ore('lensGlass'),S:m('stick'),r:gtTool('softmallet')});
+  shaped('spade',spade,1,['fPh','PSP',' T '],{f:gtTool('file'),P:ore('plateTripleSteel'),h:gtTool('hammer'),S:TOOL_CLEANUP.handTools.get('shovel:2'),T:ore('stickLongWood')});
   batch('sticks','assembler',7,2,[part(ore('stickLongWood')[0],8)],[part(rack,16)],[],[],[{circuit:2}]);
   batch('fertilizer','mixer',30,5,[part(m('dirt')),part(ore('dustWood')[0],2),part(m('sand'),4)],[part(fert,4)],[fluid('water',1000)]);
   batch('liquid_fertilizer','fluidextractor',16,1,[part(fert)],[],[],[fluid(liquid,144)]);
@@ -84,8 +90,8 @@
   function available(inputs) {return Object.values(inputs).every(v=>[v].flat().some(k=>k&&C.item(k)));}
   for (let t=1;t<=13;t++) {
     const [wire,metal,circuit,pipe]=tech[t], tier=voltage[t];
-    const A=arm(t), S=sensor(t), P=ore('plate'+metal), H=key(10+t),
-      circuitKeys=ore('circuit'+circuit), W=ore('cableGt01'+wire), I=key(50+t), B=key(70+t);
+    const A=arm(t), S=sensor(t), P=ore('plate'+metal), H=hull(t),
+      circuitKeys=ore('circuit'+circuit), W=ore('cableGt01'+wire), I=key(fluidInputHatchIds[t]), B=key(70+t);
     const common={A,C:circuitKeys,H,W,D:tillable};
     const generator=key(28012+t), breeder=key(28024+t);
     const waterCan='ExtraUtilities:watering_can@1';
@@ -134,7 +140,7 @@
   const geneTiers=[];
   for (let t=4;t<=12;t++) {
     const [wire,,circuit]=tech[t], tier=voltage[t];
-    const H=key(10+t), C=ore('circuit'+circuit), S=sensor(t), E=emitter(t), F=field(t), W=ore('cableGt01'+wire);
+    const H=hull(t), C=ore('circuit'+circuit), S=sensor(t), E=emitter(t), F=field(t), W=ore('cableGt01'+wire);
     if (!available({H,C,S,E,F,W})) continue;
     const ext=key(28033+t), synth=key(28042+t);
     geneTiers.push([t,ext,synth]);
@@ -183,7 +189,7 @@
     if (!supported.has(recipe.map)) continue;
     if (![...recipe.fin,...recipe.fout].every(({f})=>Object.hasOwn(GD.fluids,C.canonicalFluid(f)))) continue;
     if (![...recipe.in,...recipe.out,...recipe.req].every(p=>p.circuit!=null||C.item(p.k))) continue;
-    C.registerRecipe(recipe);
+    C.registerRecipe({...recipe,jeiVariants:true});
   }
   delete GD.cropsNH.processing;
 })();

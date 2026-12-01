@@ -22,6 +22,7 @@
     this.wildcardMembers=new Map();
     this.itemRevision=0;
     this.maps = Object.create(null);
+    this.recipeAdapters = Object.create(null);
     this.availableMaps = Object.create(null);
     this.recipeById = Object.create(null);
     this.inputIndices = Object.create(null);
@@ -42,26 +43,15 @@
       (self.byBase[item.base] || (self.byBase[item.base]=[])).push(item.k);
       (self.byRawId[item.id] || (self.byRawId[item.id]=[])).push(item.k);
     });
-    var forms=Object.create(null);
-    this.data.items.forEach(function(item,i){
-      var tag=(self.data.equivalences||{})[String(i)];if(!tag||item.nbt||item.meta===32767)return;
-      (forms[tag]||(forms[tag]=[])).push(item);
-    });
-    Object.keys(forms).forEach(function(tag){
-      var group=forms[tag];group.sort(function(a,b){
-        function priority(i){if(tag==='cropCotton'||tag==='seedCotton')return i.id.indexOf('Natura:')===0?0:1;return i.id.indexOf('gregtech:')===0?0:i.id.indexOf('minecraft:')===0?1:2;}
-        return priority(a)-priority(b)||a.k.localeCompare(b.k);
-      });
-      var canonical=group[0].k;group.forEach(function(item){self.itemAliases[item.k]=canonical;});
-    });
-    // Same mineral/block form has one stone-host identity; raw/crushed/gravel remain distinct.
-    this.data.items.forEach(function(item){if(item.id!=='gregtech:gt.blockores'||item.nbt||item.meta<1000||item.meta>=16000)return;var k=item.id+'@'+(item.meta%1000);if(self.rawItems[k])self.itemAliases[item.k]=self.itemAliases[k]||k;});
-    (this.data.idleDistinctItems||[]).forEach(function(key){delete self.itemAliases[key];});
-    Object.keys(this.data.idleItemAliases||{}).forEach(function(from){var to=self.data.idleItemAliases[from];if(!self.rawItems[to])return;Object.keys(self.itemAliases).forEach(function(k){if(self.itemAliases[k]===from)self.itemAliases[k]=to;});self.itemAliases[from]=to;});
+    if(this.data.resolvedItemAliases)Object.assign(this.itemAliases,this.data.resolvedItemAliases);
+    else prepareItemAliases(this.data,this.rawItems,this.itemAliases);
+    (root.RECIPE_CORRECTIONS?.distinctItems||[]).forEach(function(key){delete self.itemAliases[key];});
     this.data.items.forEach(function(item){var k=self.canonicalKey(item.k);if(k===item.k)self.items[k]=item;});
-    // Circuit items have NO_UNIFICATION in GT. Only the tier placeholder
-    // requests the whole ore group; a concrete circuit keeps its own identity.
-    Object.keys(this.data.ore||{}).filter(function(tag){return /^(?:circuit|rawOre)[A-Z]/.test(tag);}).forEach(function(tag){
+    // Circuit tiers expand from their placeholder. Raw ores can substitute only
+    // within a material, since broad groups like rawOreAnyIron mix different ores.
+    Object.keys(this.data.ore||{}).filter(function(tag){
+      return /^circuit[A-Z]/.test(tag)||/^rawOre(?!Any[A-Z])[A-Z]/.test(tag);
+    }).forEach(function(tag){
       var keys=Array.from(new Set(self.data.ore[tag].map(function(i){return self.canonicalKey(self.data.items[i].k);})));if(keys.length<2)return;
       keys.forEach(function(k){
         if(/^circuit/.test(tag)&&!/^dreamcraft:item\.Circuit\w+@0$/.test(k))return;
@@ -69,6 +59,44 @@
       });
     });
     (this.data.extensionRecipes||[]).forEach(function(r){self.registerRecipe(r);});
+  }
+
+  function prepareItemAliases(data,rawItems,aliases){
+    var forms=Object.create(null);
+    data.items.forEach(function(item,i){
+      var tag=(data.equivalences||{})[String(i)];if(!tag||item.nbt||item.meta===32767)return;
+      (forms[tag]||(forms[tag]=[])).push(item);
+    });
+    Object.keys(forms).forEach(function(tag){
+      var group=forms[tag];group.sort(function(a,b){
+        function priority(i){if(tag==='cropCotton'||tag==='seedCotton')return i.id.indexOf('Natura:')===0?0:1;return i.id.indexOf('gregtech:')===0?0:i.id.indexOf('minecraft:')===0?1:2;}
+        return priority(a)-priority(b)||a.k.localeCompare(b.k);
+      });
+      var canonical=group[0].k;group.forEach(function(item){aliases[item.k]=canonical;});
+    });
+    // Same mineral/block form has one stone-host identity; raw/crushed/gravel remain distinct.
+    data.items.forEach(function(item){if(item.id!=='gregtech:gt.blockores'||item.nbt||item.meta<1000||item.meta>=16000)return;var k=item.id+'@'+(item.meta%1000);if(rawItems[k])aliases[item.k]=aliases[k]||k;});
+    (data.idleDistinctItems||[]).forEach(function(key){delete aliases[key];});
+    var explicit=data.idleItemAliases||{}, keys=Object.keys(explicit);
+    if(!keys.length)return;
+    var sourcesByTarget=new Map();
+    function addSource(key,target){
+      if(!sourcesByTarget.has(target))sourcesByTarget.set(target,new Set());
+      sourcesByTarget.get(target).add(key);
+    }
+    Object.keys(aliases).forEach(function(key){addSource(key,aliases[key]);});
+    function setAlias(key,target){
+      var previous=aliases[key];
+      if(previous===target)return;
+      sourcesByTarget.get(previous)?.delete(key);
+      aliases[key]=target;addSource(key,target);
+    }
+    keys.forEach(function(from){
+      var to=explicit[from];
+      if(!rawItems[to])return;
+      if(from!==to)sourcesByTarget.get(from)?.forEach(function(key){setAlias(key,to);});
+      setAlias(from,to);
+    });
   }
 
   Registry.prototype.canonicalKey=function(key){return this.itemAliases[key]||key;};
@@ -176,6 +204,12 @@
       this.customRecipes.some(function(r){return r.map===map&&r.enabled&&!r.fake&&r.req.some(function(p){return p.circuit!=null;});});
     this.circuitInputs[map]={revision:revision,value:value};return value;
   };
+  Registry.prototype.registerRecipeAdapter = function (mapId, adapt) {
+    if (this.recipeAdapters[mapId]) throw Error("Duplicate recipe adapter: "+mapId);
+    this.recipeAdapters[mapId]=adapt;
+    for (var row of this.data.maps[mapId]||[]) delete this.recipeById["gt:"+mapId+":"+row[0]];
+    delete this.maps[mapId];delete this.availableMaps[mapId];delete this.inputIndices[mapId];
+  };
   Registry.prototype.decode = function (mapId,row) {
     var self=this, flags=row[9] || 0;
     var id='gt:'+mapId+':'+row[0];
@@ -184,7 +218,16 @@
       return (side || []).map(function (p) {
         var item=self.data.items[p[0]];
         var key=self.canonicalKey(item.k),result={k:key,n:p[1],chance:output?(p[2]==null?10000:p[2]):undefined,slot:output?p[3]:undefined};
-        if(!output){var choices=self.ingredientChoices(key,!!(flags&16));if(choices.length>1)result.alternatives=choices;}
+        if(!output){
+          var choices=self.ingredientChoices(key,!!(flags&16));
+          if(p[2]){
+            p[2].forEach(function(index){
+              var alternative=self.canonicalKey(self.data.items[index].k);
+              if(choices.indexOf(alternative)<0)choices.push(alternative);
+            });
+          }
+          if(choices.length>1)result.alternatives=choices;
+        }
         return result;
       });
     }
@@ -202,6 +245,8 @@
       enabled:!(flags&1),fake:!!(flags&2),hidden:!!(flags&4),
       needsEmptyOutput:!!(flags&8),nbtSensitive:!!(flags&16),dataError:!!(flags&32),extra:row[10]||{}
     };
+    var adapt=this.recipeAdapters[mapId];
+    if(adapt)adapt(result);
     this.recipeById[id]=result;
     return result;
   };
@@ -341,6 +386,34 @@
     var r=family.resolve(key,this);if(!r)return null;
     return this.registerRecipe(Object.assign({},r,{id:id,map:map}));
   };
+  Registry.prototype.registerWorkbenchRecipe = function (id, output, count, width, height, cells) {
+    var data=this.data, indices=this.itemIndices;
+    if(!id||indices[output]==null||!Number.isSafeInteger(count)||count<1||
+      !Number.isInteger(width)||width<1||width>3||!Number.isInteger(height)||height<1||height>3||
+      cells.length!==width*height)throw Error('Invalid workbench recipe: '+id);
+    var ingredients=cells.map(function(choices){
+      if(choices==null)return null;
+      var group=Array.from(new Set([].concat(choices).map(function(key){
+        if(indices[key]==null)throw Error('Unknown workbench ingredient '+key+' in '+id);
+        return indices[key];
+      })));
+      if(!group.length)throw Error('Empty workbench ingredient in '+id);
+      return group;
+    });
+    if(!ingredients.some(Boolean))throw Error('Missing workbench ingredients in '+id);
+    if(!this.registeredWorkbenchIds)this.registeredWorkbenchIds=new Set(data.crafting.map(function(row){return row[0];}));
+    if(this.registeredWorkbenchIds.has(id))throw Error('Duplicate workbench recipe: '+id);
+    var groups=this.registeredWorkbenchGroups||(this.registeredWorkbenchGroups=new Map());
+    var layout=ingredients.map(function(group){
+      if(!group)return -1;
+      var key=group.join(','),index=groups.get(key);
+      if(index==null){index=data.ingredientGroups.push(group)-1;groups.set(key,index);}
+      return index;
+    });
+    data.crafting.push([id,indices[output],count,layout,width,height,false,{}]);
+    this.registeredWorkbenchIds.add(id);
+    this.outputIndex=null;
+  };
   Registry.prototype.crafting = function (index) {
     var hit=this.craftCache[index];
     if(hit)return hit;
@@ -372,13 +445,14 @@
     function add(key,entry){key=self.canonicalKey(key);(idx[key]||(idx[key]=[])).push(entry);}
     Object.keys(this.data.maps).forEach(function(map){
       self.data.maps[map].forEach(function(row,pos){
-        if((row[9]||0)&35)return;
+        if((row[9]||0)&35||root.CONTENT===self&&root.RECIPE_INTEGRITY&&!RECIPE_INTEGRITY.machineVisible(map))return;
         (row[2]||[]).forEach(function(p){add(self.data.items[p[0]].k,{kind:'machine',map:map,index:pos});});
       });
     });
     this.data.crafting.forEach(function(row,i){add(self.data.items[row[1]].k,{kind:'craft',index:i});});
     this.extraStationCrafting.forEach(function(recipe){add(recipe.out,{kind:'craft',recipe:recipe});});
-    this.data.furnace.forEach(function(row,i){add(self.data.items[row[1]].k,{kind:'furnace',index:i});});
+    var furnaceIndices=(root.CONTENT===this&&root.RECIPE_INTEGRITY?.furnaces())||this.data.furnace.keys();
+    for(var i of furnaceIndices){var row=this.data.furnace[i];add(self.data.items[row[1]].k,{kind:'furnace',index:i});}
     this.customRecipes.forEach(function(r){r.out.forEach(function(p){add(p.k,{kind:'custom',id:r.id});});});
     this.outputIndex=idx;
     return idx;
@@ -477,7 +551,8 @@
     GD.craft=this.data.crafting.map(function(_,i){return self.crafting(i);}).filter(function(r){return !r.identityConversion;});
     GD.furnace=this.data.furnace.map(function(row){return {in:self.canonicalKey(self.data.items[row[0]].k),out:self.canonicalKey(self.data.items[row[1]].k),n:row[2]};});
     var catalog=new Set((GD.catalog||[]).map(this.canonicalKey.bind(this)));
-    Object.keys(this.buildOutputIndex()).forEach(function(key){if(self.item(key).meta!==32767)catalog.add(key);});
+    var outputs=this.data.recipeCatalog?.map(function(index){return self.data.items[index].k;})||Object.keys(this.buildOutputIndex());
+    outputs.forEach(function(key){if(self.item(key).meta!==32767)catalog.add(key);});
     GD.catalog=Array.from(catalog).filter(this.catalogItem.bind(this));
     GD.containerRegistry=this.data.containers.map(function(row){return {empty:self.canonicalKey(self.data.items[row[0]].k),filled:self.canonicalKey(self.data.items[row[1]].k),fluid:self.canonicalFluid(self.data.fluids[row[2]].id),amount:row[3]};});
     function rewrite(value){if(Array.isArray(value))return value.map(rewrite);if(value&&typeof value==='object'){var o={};Object.keys(value).forEach(function(k){o[k]=rewrite(value[k]);});return o;}return typeof value==='string'?self.canonicalKey(value):value;}
@@ -506,8 +581,8 @@
       if(!value||typeof value!=='object')return value;
       if(Array.isArray(value)){
         var a=value.map(function(v){return visit(v,'');});
-        if(!(options&&options.preserveSlots)&&['inv','slots','ins','outs'].indexOf(field)>=0&&a.every(function(s){return !s||(typeof s==='object'&&s.k);})){
-          a=compact(a);if(field==='ins'||field==='outs')a=a.filter(Boolean);
+        if(!(options&&options.preserveSlots)&&['inv','slots','outs'].indexOf(field)>=0&&a.every(function(s){return !s||(typeof s==='object'&&s.k);})){
+          a=compact(a);if(field==='outs')a=a.filter(Boolean);
         }return a;
       }
       var definition=value.k&&root.DEFS&&root.DEFS.of(self.canonicalKey(value.k)),fixed=definition&&definition.preserveItemSlots;

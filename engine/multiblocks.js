@@ -182,10 +182,15 @@
   }
   Object.assign(requirements,profile.portRequirements);
   HATCH_RULES.check(validPorts,requirements,errors);
+  HATCH_RULES.checkEnergyVoltage(energy,errors);
   if(profile.maxPorts!=null&&installed.length>profile.maxPorts)errors.push('最多安装 '+profile.maxPorts+' 个仓室');
   if(profile.checkPortLayout)profile.checkPortLayout(m,validPorts,errors);
   if(!need||!limits(m,installed))errors.push('仓室数量超过结构上限');
-  if(need)STRUCTURE_CORE.missing(s.fixedParts,need.fixed).forEach(function(p){errors.push('缺少'+(GD.items[p.k]||p.k)+' ×'+p.n);});
+  if(need){
+   var gaps=STRUCTURE_CORE.missing(s.fixedParts,need.fixed);
+   var hints=gaps.length&&root.STRUCTURE_UPGRADES?STRUCTURE_UPGRADES.mismatchHints(m):null;
+   gaps.forEach(function(p){errors.push(hints?.get(p.k)||'缺少'+(GD.items[p.k]||p.k)+' ×'+p.n);});
+  }
   if((s.wallHoles||[]).length)errors.push('墙体缺口 ×'+s.wallHoles.length);
   var inputVoltage=energy.reduce(function(n,p){return n+spec(p.k).voltage;},0);
   var voltage=energy.length?Math.floor(inputVoltage/energy.length):0,amps=energy.length===1?1:energy.reduce(function(n,p){return n+spec(p.k).amperage;},0),power=voltage*amps;
@@ -204,6 +209,10 @@
  function plan(m,variant){var p=fixedPlan(m,variant);if(!p)return null;var parts=[],counts={};p.fixed.concat(live(m)?ports(m).map(function(p){return{k:p.k,n:1};}):p.legacy.map(function(k){return{k:k,n:1};})).forEach(function(v){if(!counts[v.k]){counts[v.k]={k:v.k,n:0};parts.push(counts[v.k]);}counts[v.k].n+=v.n;});return Object.assign({},p.raw,{parts:parts});}
  function areaFree(S,m,variant){return !ENTITIES.isGrid(m)||GRID_SPACE.check(S,m,{blueprintId:m.location.blueprintId,excludeUid:m.uid,variant:variant,includeHoles:true}).ok;}
  function fixedMaterial(m,k){k=CONTENT.canonicalKey(k);if(k==='gregtech:gt.blockmachines@90'||/^gregtech:gt.blockmachines@9[1-9]$/.test(k))return true;if(/^gregtech:gt.blockmachines@/.test(k)||spec(k))return false;var p=STRUCTURES.profile(m);return !(p.upgradableMaterialKeys||[]).includes(k)&&!(p.upgradableMaterialPrefixes||[]).some(function(prefix){return k.indexOf(prefix)===0;});}
+ function needsFixed(m,parts){
+  var installed=live(m);
+  return parts.some(function(p){return fixedMaterial(m,p.k)&&p.n>(installed?materialCount(m,p.k):0);});
+ }
  function fillFixed(S,m,variant){
   return build(S,m,Object.assign({},variant||{},{fixedOnly:true}),function(k){return fixedMaterial(m,k);});
  }
@@ -243,8 +252,25 @@
   if(!limits(m,ports(m).filter(function(p){return p!==old;}).concat([{k:k,face:id}])))return false;
   return true;
  }
- function detachFace(S,m,id){if(!S||!root.PIPE_CONNECTIONS||!ENTITIES.isGrid(m))return;var f=BLUEPRINTS.view(S.fx,S.fx.blueprints.find(function(b){return b.id===m.location.blueprintId;})),v=worldFace(m,id),cell=v.x+','+v.y,sides=shape(m).room?[v.side,(v.side+2)%4]:[v.side];sides.forEach(function(side){var near=PIPE_CONNECTIONS.near(cell,side),op=(side+2)%4;['item','fluid','wire'].forEach(function(kind){var node=f[kind][near];if(node&&typeof node==='object')node.connections=PIPE_CONNECTIONS.mask(f,kind,near)&~(1<<op);});});}
- function portStores(p){var stores=[],s=spec(p.k);if(p.items)stores.push(ITEM_STORES.view(p.uid+':items',p.items,p.items));return stores.concat(s.itemStores?s.itemStores(p):[]);}
+ function portConnectionSite(S,m,id){
+  if(!S||!root.PIPE_CONNECTIONS||!ENTITIES.isGrid(m))return null;
+  var board=BLUEPRINTS.view(S.fx,S.fx.blueprints.find(function(b){return b.id===m.location.blueprintId;}));
+  var v=worldFace(m,id),sides=shape(m).room?[v.side,(v.side+2)%4]:[v.side];
+  return {board:board,cell:v.x+','+v.y,sides:sides};
+ }
+ function detachFace(S,m,id){
+  var site=portConnectionSite(S,m,id);if(!site)return;
+  site.sides.forEach(function(side){
+   var near=PIPE_CONNECTIONS.near(site.cell,side),op=(side+2)%4;
+   ['item','fluid','wire'].forEach(function(kind){
+    var node=site.board[kind][near];if(node&&typeof node==='object')node.connections=PIPE_CONNECTIONS.mask(site.board,kind,near)&~(1<<op);
+   });
+  });
+ }
+ function portCoverStore(p){
+  return p.coverKey?[ITEM_STORES.view(p.uid+':cover',null,[{k:p.coverKey,n:1}],{clear:function(){delete p.coverKey;}})]:[];
+ }
+ function portStores(p){var stores=portCoverStore(p),s=spec(p.k);if(p.items)stores.push(ITEM_STORES.view(p.uid+':items',p.items,p.items));return stores.concat(s.itemStores?s.itemStores(p):[]);}
  // Displaced-wall bookkeeping is obsolete; physical material counts stay unchanged.
  function normalizeCasings(S,m){
   if(!live(m)||m.structure.materialSchema===1)return;
@@ -256,13 +282,24 @@
  function setPort(S,m,id,k,receipt){
   if(!canSetPort(m,id,k,S))return false;
   var old=at(m,id);
-  var recovery=old&&!k?ITEM_STORES.recoveryPlan(function(){return portStores(old);}):null;
+  var next=k&&spec(k),returnCover=old&&old.coverKey&&next&&
+   (spec(old.k).type!==next.type||!MACHINE_COVERS.portCover(next,old.coverKey));
+  var recovery=old&&(!k||returnCover)?ITEM_STORES.recoveryPlan(function(){
+   return k?portCoverStore(old):portStores(old);
+  }):null;
   if(!S&&recovery&&recovery.items.length)return false;
   var release=function(){if(recovery)recovery.release();};
   var returned=S?COMMANDS.returnGroups(S,[{items:recovery?recovery.items:[],ground:true}],{valid:recovery&&recovery.valid,release:release}):{ok:true};
   if(!returned.ok)return false;if(!S)release();if(receipt)Object.assign(receipt,returned);
   if(old&&!k){var oldSpec=spec(old.k);if(oldSpec.detached)oldSpec.detached(S,m,old);}
-  if(!old||!k||spec(old.k).type!==spec(k).type)detachFace(S,m,id);if(old){if(k){var previous=spec(old.k);old.k=CONTENT.canonicalKey(k);var s=spec(k);if(previous.type!==s.type)old.eu=0;if(s.slots){if(!old.items)old.items=[];while(old.items.length<s.slots)old.items.push(null);old.items.length=s.slots;}if(s.capacity){array(old,s.fluidIn?'tanksIn':'tanksOut');old.tanks.length=tankCaps(s).length;}if(s.type==='feedthrough'){old.flow=old.flow==='out'?'out':'in';old.amps=Math.min(s.amperage,old.amps==null?s.amperage:old.amps);}}else m.structure.ports=m.structure.ports.filter(function(p){return p!==old;});}else if(k){var p=makePort(m,id,k);if(spec(k).type==='energy'&&m.structure.retiredEU){p.eu=m.structure.retiredEU;delete m.structure.retiredEU;}m.structure.ports.push(p);}if(root.STRUCTURE_UPGRADES)STRUCTURE_UPGRADES.changed(m,'接口部件已更换');else{invalidate(m);validate(m);}if(k&&!old&&S&&S.fx.autoConnect)connectPort(S,m,id,spec(k).type==='feedthrough');return true;}
+  var site=old&&k&&spec(old.k).type!==spec(k).type?portConnectionSite(S,m,id):null;
+  var revalidateConnections=site&&PIPE_CONNECTIONS.preserveEndpointConnections(site.board,site.cell,site.sides);
+  if(!old||!k)detachFace(S,m,id);
+  if(old){if(k){var previous=spec(old.k);old.k=CONTENT.canonicalKey(k);var s=spec(k);if(previous.type!==s.type)old.eu=0;if(s.slots){if(!old.items)old.items=[];while(old.items.length<s.slots)old.items.push(null);old.items.length=s.slots;}if(s.capacity){array(old,s.fluidIn?'tanksIn':'tanksOut');old.tanks.length=tankCaps(s).length;}if(s.type==='feedthrough'){old.flow=old.flow==='out'?'out':'in';old.amps=Math.min(s.amperage,old.amps==null?s.amperage:old.amps);}}else m.structure.ports=m.structure.ports.filter(function(p){return p!==old;});}else if(k){var p=makePort(m,id,k);if(spec(k).type==='energy'&&m.structure.retiredEU){p.eu=m.structure.retiredEU;delete m.structure.retiredEU;}m.structure.ports.push(p);}if(root.STRUCTURE_UPGRADES)STRUCTURE_UPGRADES.changed(m,'接口部件已更换');else{invalidate(m);validate(m);}
+  if(revalidateConnections)revalidateConnections();
+  if(k&&!old&&S&&S.fx.autoConnect)connectPort(S,m,id,spec(k).type==='feedthrough');
+  return true;
+ }
  function setCircuit(m,uid,n){var p=byUid(m,uid);if(!p||!spec(p.k).itemIn||!Number.isInteger(n)||n< -1||n>24)return{ok:false,code:'CIRCUIT'};p.circ=n<0?0:n;p.circuitConfigured=n>=0;delete p.configurationItem;delete p.configurationItems;if(base(m).largeBoiler&&members(m,'ins')[0]===p){m.circ=p.circ;m.circuitConfigured=p.circuitConfigured;}return{ok:true};}
  function allowsFluid(m,p,f,direction){var rule=STRUCTURES.profile(m)?.fluidPortAccepts;return !rule||rule(p.face,f,direction);}
  function setLock(m,uid,f){f=CONTENT.canonicalFluid(f);var p=byUid(m,uid),s=p&&spec(p.k);if(!s||!s.fluidOut||f&&!allowsFluid(m,p,f,'output')||f&&!CONTENT.data.fluids.some(function(q){return q.id===f;}))return{ok:false,code:'FLUID'};if(f&&p.tanks&&p.tanks[0]&&p.tanks[0].f!==f)return{ok:false,code:'CONTENTS'};p.lockedFluid=f||null;return{ok:true};}
@@ -329,7 +366,7 @@
      if(processor.retry)processor.retry.forget(m);
      return true;
     }
-    if(!best||checked.code!=='ITEM_INPUT'&&checked.code!=='FLUID_INPUT')best=checked;
+    if(!checked.ok)best=processor.preferFailure(best,checked);
    }
   }
   m.status=best||{code:'WAITING_INPUT',text:'等待原料'};
@@ -351,7 +388,9 @@
  function proxy(m,p){var s=spec(p.k),f0=worldFace(m,p.face),f=[f0.dx,f0.dy,f0.side],d={key:p.k,cat:'multiblock_port',behavior:base(m).behavior,generator:false,recipeMap:base(m).recipeMap,autoFluidPeriodTicks:base(m).portFluidPeriodTicks,tier:s.tier,volt:s.voltage,amperage:s.amperage,energyCapacity:s.energyCapacity,startEnergy:0,inputTankFluids:s.steam?[["steam","ic2steam"]]:null,slots:{in:s.itemIn?s.slots:0,out:s.itemOut?s.slots:0},fluidInputPolicy:s.fluidInputPolicy,fluidInputTanks:s.fluidIn?tankCaps(s):[],fluidOutputTanks:s.fluidOut?tankCaps(s):[],canAutoFluidOutput:true};
   if(s.type==='dynamo'){d.generator=true;d.minimumOutputEnergy=s.minimumOutputEnergy;d.outputDrain=s.voltage+Math.pow(2,Math.max(s.tier-1,0));d.behavior='multiblock_dynamo';d.fuelFamily='external';}
   if(s.type==='feedthrough')d.amperage=Math.max(0,Math.min(s.amperage,p.amps==null?s.amperage:p.amps));
-  var v={uid:p.uid,k:m.k,x:m.x+f[0],y:m.y+f[1],location:m.location,_owner:m,_port:p,_portDef:d,_side:f[2],autoItems:s.itemOut,autoFluids:s.fluidOut,covers:{},outFace:f[2],allowInputFromOutputSide:true},empty=[];
+  var covers=MACHINE_COVERS.mountedPort(p,s,f[2]),cover=covers[f[2]];
+  var v={uid:p.uid,k:m.k,x:m.x+f[0],y:m.y+f[1],location:m.location,_owner:m,_port:p,_portDef:d,_side:f[2],
+   autoItems:s.itemOut&&cover?.kind!=='item',autoFluids:s.fluidOut&&cover?.kind!=='fluid',covers:covers,outFace:f[2],allowInputFromOutputSide:true},empty=[];
   [['ins',s.itemIn,'items'],['outs',s.itemOut,'items'],['tanksIn',s.fluidIn,'tanks'],['tanksOut',s.fluidOut,'tanks']].forEach(function(entry){Object.defineProperty(v,entry[0],{enumerable:true,get:function(){return entry[1]?p[entry[2]]:empty;}});});
   Object.defineProperty(v,'completedBatches',{enumerable:true,get:function(){return m.completedBatches;}});
   if(s.type==='feedthrough'){v._powerRelay=true;v._powerIn=p.flow==='out'?(f[2]+2)%4:f[2];v._powerOut=(v._powerIn+2)%4;v.outFace=v._powerOut;}
@@ -455,7 +494,7 @@
  GD.extraMachineDefinitions.push({key:'gregtech:gt.blockreinforced@2',behavior:'structure_wall',placementRepairOnly:true,energyCapacity:0,slots:{in:0,out:0},fluidInputTanks:[],fluidOutputTanks:[]});
  // 扩展钩子：核心不认具体扩展模块，扩展启动时自己注册
 var glassTierOf=glassTier;
-root.MULTIBLOCKS={glassTier:function(m){return glassTierOf(m);},registerShape:registerShape,turn:turn,bounds:bounds,point:point,localPoint:localPoint,worldFace:worldFace,localFace:localFace,supportsControllerCircuit:supportsControllerCircuit,controllerCircuit:controllerCircuit,setControllerCircuit:setControllerCircuit,detachFace:detachFace,connectPort:connectPort,initializeEmpty:initializeEmpty,registerShape:function(id,shape){shapes[id]=shape;},registerPort:function(k,spec){catalog=null;extraSpecs[k]=Object.assign({k:k,tier:0,voltage:0,amperage:0,energyCapacity:0,slots:0,capacity:0},spec);},allowedFace:allowedFace,portOptions:portOptions,dimensions:dimensions,placementSize:placementSize,dimensionsOf:dimensionsOf,lockSize:lockSize,managed:managed,live:live,shape:shape,cells:cells,occupies:occupies,faces:faces,spec:spec,tankCaps:tankCaps,ports:ports,at:at,byUid:byUid,members:members,locate:locate,bind:bind,invalidate:invalidate,upgrade:upgrade,validate:validate,instance:instance,plan:plan,assemble:assemble,areaFree:areaFree,required:required,materialCount:materialCount,canSetPort:canSetPort,setPort:setPort,portStores:portStores,normalizeCasings:normalizeCasings,hasContents:hasContents,extraContents:extraContents,replaceCoil:replaceCoil,setCircuit:setCircuit,setLock:setLock,hasClearableTanks:hasClearableTanks,clearPortFluid:clearPortFluid,allowsFluid:allowsFluid,fluidOutput:fluidOutput,commitFluidOutput:commitFluidOutput,groups:groups,input:input,commitInput:commitInput,startNext:startNext,accepts:accepts,endpoint:endpoint,proxy:proxy,networkMachines:networkMachines,index:index,footprint:footprint,powerBoard:powerBoard,fixedMaterial:fixedMaterial,fillFixed:fillFixed,casingCapacity:casingCapacity,casingRepair:casingRepair,restoreCasing:restoreCasing,reconcileCasings:reconcileCasings,casingItem:casingItem,casingTarget:casingTarget,placeCasing:placeCasing,feedKey:feedKey,setFeed:setFeed,wallTarget:wallTarget,placeFeed:placeFeed,feedStatus:feedStatus,roomFor:roomFor,roomHole:roomHole,removeWall:removeWall,repairWall:repairWall,restore:restore,pruneInstalled:pruneInstalled,migrate:migrate};
+root.MULTIBLOCKS={glassTier:function(m){return glassTierOf(m);},registerShape:registerShape,turn:turn,bounds:bounds,point:point,localPoint:localPoint,worldFace:worldFace,localFace:localFace,supportsControllerCircuit:supportsControllerCircuit,controllerCircuit:controllerCircuit,setControllerCircuit:setControllerCircuit,detachFace:detachFace,connectPort:connectPort,initializeEmpty:initializeEmpty,registerShape:function(id,shape){shapes[id]=shape;},registerPort:function(k,spec){catalog=null;extraSpecs[k]=Object.assign({k:k,tier:0,voltage:0,amperage:0,energyCapacity:0,slots:0,capacity:0},spec);},allowedFace:allowedFace,portOptions:portOptions,dimensions:dimensions,placementSize:placementSize,dimensionsOf:dimensionsOf,lockSize:lockSize,managed:managed,live:live,shape:shape,cells:cells,occupies:occupies,faces:faces,spec:spec,tankCaps:tankCaps,ports:ports,at:at,byUid:byUid,members:members,locate:locate,bind:bind,invalidate:invalidate,upgrade:upgrade,validate:validate,instance:instance,plan:plan,assemble:assemble,areaFree:areaFree,required:required,materialCount:materialCount,canSetPort:canSetPort,setPort:setPort,portStores:portStores,normalizeCasings:normalizeCasings,hasContents:hasContents,extraContents:extraContents,replaceCoil:replaceCoil,setCircuit:setCircuit,setLock:setLock,hasClearableTanks:hasClearableTanks,clearPortFluid:clearPortFluid,allowsFluid:allowsFluid,fluidOutput:fluidOutput,commitFluidOutput:commitFluidOutput,groups:groups,input:input,commitInput:commitInput,startNext:startNext,accepts:accepts,endpoint:endpoint,proxy:proxy,networkMachines:networkMachines,index:index,footprint:footprint,powerBoard:powerBoard,fixedMaterial:fixedMaterial,fillFixed:fillFixed,needsFixed:needsFixed,casingCapacity:casingCapacity,casingRepair:casingRepair,restoreCasing:restoreCasing,reconcileCasings:reconcileCasings,casingItem:casingItem,casingTarget:casingTarget,placeCasing:placeCasing,feedKey:feedKey,setFeed:setFeed,wallTarget:wallTarget,placeFeed:placeFeed,feedStatus:feedStatus,roomFor:roomFor,roomHole:roomHole,removeWall:removeWall,repairWall:repairWall,restore:restore,pruneInstalled:pruneInstalled,migrate:migrate};
 })(typeof window!=='undefined'?window:globalThis);
 
 ITEM_STORES.registerEntity('multiblock',function(S,m){

@@ -205,8 +205,9 @@
     return changed;
   }
 
-  function refund(engine,cpu) {
-    var S=engine.state,active=state(S),pending=[];
+  function refund(S,cpu) {
+    if(!S.fx)return {ok:true};
+    var active=state(S),pending=[];
     for(var m of active.keys()){
       var row=m.me?.relayDelivery;
       if(row&&row.cpu===cpu.id&&row.order===cpu.order.id)pending.push(m);

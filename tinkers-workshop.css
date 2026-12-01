@@ -1,0 +1,102 @@
+#app #popup .box.iw-window {
+  --iw-slot: 40px;
+  --iw-gap: 6px;
+  --iw-square: 30px;
+  --iw-shell: rgb(var(--skin-rgb,69,77,78));
+  --iw-deck: color-mix(in srgb,var(--iw-shell) 90%,#101b18);
+  --iw-edge: var(--line,#81908780);
+  --iw-button: var(--btn-bg,#394445);
+  --iw-on: var(--btn-on-bg,#735b38);
+  --iw-on-edge: var(--btn-on-bd,#c5a26b);
+  --iw-text: var(--fg,#eef0e7);
+  --iw-slot-fill: var(--skin-slot,#273032);
+  container-type:inline-size;
+  position:absolute;
+  transform:translate(-50%,-50%);
+  display:flex;
+  flex-direction:column;
+  max-width:none;
+  max-height:none;
+  padding:0;
+  overflow:hidden;
+  border:1px solid var(--iw-edge);
+  border-radius:10px;
+  box-shadow:0 14px 42px #1014148a;
+  background:var(--iw-shell);
+  color:var(--iw-text);
+}
+.iw-window [hidden]{display:none!important}
+.iw-header {
+  height:52px;
+  flex:none;
+  display:flex;
+  align-items:center;
+  gap:8px;
+  padding:0 11px;
+  border-bottom:1px solid var(--iw-edge);
+  background:color-mix(in srgb,var(--iw-shell) 94%,var(--iw-text));
+}
+.iw-header>h3{margin:0;flex:1;font-size:var(--ui-font-heading);white-space:nowrap}
+.iw-header nav,.iw-controls{display:flex;align-items:center;gap:4px}
+.iw-header .iw-square{width:32px;height:32px}
+.iw-header>.iw-square{margin-left:2px}
+.iw-note{display:flex;align-items:center}
+.iw-note h3{margin:0}
+.iw-note .machine-note{width:82px;margin:0;font-size:var(--ui-font-support)}
+.iw-body {
+  flex:1;
+  min-height:0;
+  padding:10px;
+  overflow:auto;
+  overscroll-behavior:contain;
+}
+.iw-square,.iw-slot,.iw-switch {
+  display:inline-flex;
+  position:relative;
+  flex:none;
+  align-items:center;
+  justify-content:center;
+  padding:0;
+  border:1px solid var(--iw-edge);
+  border-radius:6px;
+  color:var(--iw-text);
+}
+.iw-square {
+  width:var(--iw-square);
+  height:var(--iw-square);
+  background:var(--iw-button);
+  font-size:var(--ui-font-body);
+}
+.iw-slot {
+  width:var(--iw-slot);
+  height:var(--iw-slot);
+  background:var(--iw-slot-fill);
+  color:#e7eddf;
+  box-shadow:inset 1px 2px 5px #11181370;
+}
+.iw-slot :is(.ico,img),.iw-ghost,.iw-empty-slot,.iw-count{pointer-events:none}
+.iw-ghost{display:flex;opacity:.32}
+.iw-unavailable{opacity:.58}
+.iw-empty-slot{color:#b9c6b0a0;font-size:var(--ui-font-heading)}
+.iw-count{position:absolute;right:3px;bottom:2px;font-size:var(--ui-font-overlay);line-height:1;font-weight:700;color:#fff6df;text-shadow:1px 1px #141811}
+.iw-output{border-color:color-mix(in srgb,var(--iw-edge) 70%,#8dac83);background:color-mix(in srgb,var(--iw-slot-fill) 90%,#7a9874)}
+.iw-window :is(.iw-square,.iw-slot,.iw-switch):disabled{opacity:.4;cursor:default}
+.iw-window :is(.iw-square,.iw-slot):hover:not(:disabled){border-color:var(--iw-on-edge)}
+.iw-square[aria-pressed=true]{background:var(--iw-on);border-color:var(--iw-on-edge)}
+.iw-switch{width:32px;height:18px;border-radius:11px;background:var(--iw-slot-fill)}
+.iw-switch span{width:10px;height:10px;border-radius:50%;background:#ced8cd;transform:translateX(-6px)}
+.iw-switch[aria-pressed=true]{background:var(--iw-on);border-color:var(--iw-on-edge)}
+.iw-switch[aria-pressed=true] span{background:#f2d398;transform:translateX(6px)}
+.iw-progress{height:4px;border:0;padding:0;border-radius:5px;background:var(--iw-slot-fill);overflow:hidden}
+.iw-progress i{height:100%;width:0;display:block;border-radius:inherit;background:#a5bf91}
+.iw-pagination{white-space:nowrap;min-width:32px;text-align:center;font-variant-numeric:tabular-nums}
+.iw-recovery{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px;padding-top:8px;border-top:1px solid var(--iw-edge)}
+.iw-install{display:flex;align-items:center;justify-content:center;gap:9px;padding:16px}
+.iw-body select{color:var(--iw-text);background:var(--iw-button);border:1px solid var(--iw-edge);border-radius:5px;max-width:100%;height:28px}
+@container(max-width:360px){
+  .iw-header{gap:5px;padding-inline:7px}
+  .iw-header>h3{font-size:var(--ui-font-heading)}
+  .iw-note .machine-note{width:48px}
+  .iw-header>.ico{display:none}
+  .iw-body{padding:6px}
+}

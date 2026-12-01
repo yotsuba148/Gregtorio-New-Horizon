@@ -12,8 +12,13 @@
  function near(cell,side){var p=cell.split(',').map(Number);return(p[0]+DIR[side][0])+','+(p[1]+DIR[side][1]);}
  function coverKind(c,fallback){return c.kind==='item'||c.kind==='fluid'?c.kind:c.type==='pump'?'fluid':c.type==='conveyor'?'item':c.type==='plate'?null:fallback;}
  function coverAllows(m,side,kind,direction){var c=m.covers&&m.covers[side];if(!c)return true;if(root.MACHINE_COVERS&&!MACHINE_COVERS.applies(m,side,c))return true;if(c.type==='plate')return !!c[kind==='item'?'passItems':'passFluids'];return coverKind(c)!==kind||c.allowOpposite||c.mode===direction;}
+ function supportsFuelOutlet(d){return !!(d?.generator&&!d.multiblock&&d.behavior==='fuel_generator'&&(d.fuelFamily||d.fuelMap));}
+ function fuelInputAtOutlet(m,d){return !!m.allowInputFromOutputSide&&supportsFuelOutlet(d);}
  function exposed(N,m,side,kind,direction){
-  var d=N.instance(m);if(d&&d.generator&&!d.multiblock&&!m._port&&(side===(m.outFace==null?1:m.outFace)||direction==='export'&&!(m.covers&&m.covers[side])))return false;
+  var d=N.instance(m);if(d&&d.generator&&!d.multiblock&&!m._port){
+   var outlet=side===(m.outFace==null?1:m.outFace);
+   if(direction==='export'?(outlet||!m.covers?.[side]):outlet&&!fuelInputAtOutlet(m,d))return false;
+  }
   var kinds=direction==='import'?m._inputKinds:m._outputKinds;if(kinds&&!kinds.includes(kind))return false;
   if(m._builtinSide!=null&&m._builtinSide!==side)return false;
   if(m._port){var s=MULTIBLOCKS.spec(m._port.k);if(m._side!==side||!s||!(kind==='item'?direction==='import'?s.itemIn:s.itemOut:direction==='import'?s.fluidIn&&s.externalFluidIn!==false:s.fluidOut))return false;}
@@ -21,6 +26,19 @@
  }
  function inputSide(N,m,side,kind){var d=N.instance(m);return !!d&&!d.pipeOnly&&exposed(N,m,side,kind,'import')&&(!!m._port||kind==='fluid'&&d.allFluidInputs||m.allowInputFromOutputSide||(m.outFace==null?1:m.outFace)!==side);}
  function outputSide(N,m,side,kind){return exposed(N,m,side,kind,'export');}
+ function setOutputInput(S,m,enabled){
+  var d=DEFS.of(m.k);
+  if(typeof enabled!=='boolean'||!DEFS.canSetOutput(d)||(d.generator&&!supportsFuelOutlet(d)))return false;
+  m.allowInputFromOutputSide=enabled;
+  if(enabled&&supportsFuelOutlet(d)&&S.fx?.autoConnect&&ENTITIES.isGrid(m)){
+   var face=m.outFace??1,board=BLUEPRINTS.active(S);
+   if(board.id===m.location.blueprintId&&face>=0){
+    var cell=near(m.x+','+m.y,face),side=(face+2)%4;
+    ['item','fluid'].forEach(function(kind){if(board[kind][cell])PIPE_CONNECTIONS.set(S,kind,cell,side,true);});
+   }
+  }
+  return true;
+ }
  function box(N,m,kind){var d=N.instance(m),arr=kind==='in'?m.ins:m.outs;return m._port||d.preserveItemSlots?CORE.slotBox(arr):CORE.stackBox(arr,d.slots[kind]);}
  function itemSlotCap(d,kind,index){
   var behavior=ENGINE.behavior(d.behavior),caps=d.slotCaps||behavior&&behavior.slotCaps;
@@ -54,6 +72,17 @@
  }
  // arr identifies the backing storage even when box is a selected-slot view.
  function itemHandler(arr,view,m,commit,indices){var h={arr:arr,box:view,machine:m,commit:commit,indices:indices};if(m&&m.stockLimits)h.limit=function(item){return m.stockLimits[item.k]==null?Infinity:Math.max(0,m.stockLimits[item.k]-CORE.count(arr,item.k));};return h;}
+ // The same insertion plan can run on a live slot or on a transaction's staged slot.
+ function withItemSlotPlan(handler,index,rules,insert){
+  function read(){return{stack:handler.arr[index]||null,rules:rules()};}
+  handler.itemSlotPlan={index:index,read:read,insert:insert};
+  handler.room=function(item){return insert(read(),item,Infinity).moved;};
+  handler.planItem=function(item,amount){
+   var plan=insert(read(),item,amount);
+   return{moved:plan.moved,commit:function(){handler.arr[index]=plan.stack;}};
+  };
+  return handler;
+ }
  function machineItems(c,m){
   var N=c.network,d=N.instance(m),item=c.payload;if(!d)return null;
   if(c.direction==='export')return exposed(N,m,c.side,'item','export')&&m.outs&&d.slots.out>0?itemHandler(m.outs,box(N,m,'out'),m):null;
@@ -62,7 +91,10 @@
   var behavior=ENGINE.behaviors[d.behavior],indices=[];
   if(behavior&&behavior.slotTarget==='furnace')indices=[GRID_FURNACE.inputIndex(item.k)];
   else if(behavior&&behavior.acceptsItemAt){for(var i=0;i<d.slots.in;i++)if(behavior.acceptsItemAt(m,item.k,i))indices.push(i);if(!indices.length)return null;}
-  else return itemHandler(m.ins,box(N,m,'in'),m);
+  else{
+   while(m.ins.length<d.slots.in)m.ins.push(null);
+   return itemHandler(m.ins,CORE.slotBox(m.ins),m);
+  }
   var selected=CORE.slotBox(indices.map(function(i){return m.ins[i]||null;}));
   var handler=itemHandler(m.ins,selected,m,function(){indices.forEach(function(i,n){m.ins[i]=selected.arr[n];});},indices);
   if(indices.some(function(i){return itemSlotCap(d,'in',i)!=null;})){
@@ -121,9 +153,23 @@
   if(to&&to.receiveItem)return to.receiveItem(from,index,n,min);
   if(!from||!to||!from.box||!to.box||from.arr===to.arr)return{moved:0,reason:'SAME_STORAGE'};
   var item=from.box.arr[index];
+  if(item&&to.planItem){
+   var amount=Math.min(n??GTTransactions.count(item),GTTransactions.count(item));
+   if(!Number.isSafeInteger(amount)||amount<1)return{moved:0,reason:'BAD_REQUEST'};
+   var plan=to.planItem(item,amount),moved=plan.moved;
+   if(!Number.isSafeInteger(moved)||moved<Math.max(1,min||0)||moved>amount)return{moved:0,reason:'TARGET_FULL'};
+   plan.commit();
+   var left=GTTransactions.count(item)-moved;
+   if(!left&&from.box.kind==='stacks')from.box.arr.splice(index,1);
+   else from.box.arr[index]=left?Object.assign({},item,{n:left}):null;
+   if(from.commit)from.commit('export');
+   if(to.commit)to.commit('import');
+   return{moved:moved,remainder:amount-moved,reason:'OK'};
+  }
   if(item&&to.limit){n=Math.min(n??GTTransactions.count(item),to.limit(item));if(n<=0)return{moved:0,reason:'TARGET_FULL'};}
   var result=CORE.transferSlot({from:from.box,index:index,to:to.box,n:n,min:min});if(result.moved){if(from.box.kind==='stacks')from.box.arr.splice.apply(from.box.arr,[0,from.box.arr.length].concat(from.box.arr.filter(Boolean)));if(from.commit)from.commit('export');if(to.commit)to.commit('import');}return result;
  }
+ function itemRoom(handler,item){return handler.room?handler.room(item):CORE.roomFor(handler.box,item.k);}
  function fluidParts(h){return !h?[]:h.parts?h.parts.reduce(function(a,p){return a.concat(fluidParts(p));},[]):[h];}
  function sameFluidStorage(a,b){return fluidParts(a).some(function(p){return fluidParts(b).some(function(q){return p.tanks===q.tanks;});});}
  // Both storage owners commit in this synchronous operation. A network sink
@@ -148,5 +194,5 @@
   var c={network:N,state:S,machine:m,kind:kind,index:index};for(var i=0;i<adapters.length;i++)if(adapters[i].manual){var h=adapters[i].manual(c);if(h!==undefined)return h;}
   var d=N.instance(m),role=kind==='energy'?'energy':kind==='fout'&&!d.sharedFluidStorage?'output':'input',h=machineFluid(N,m,role);if(h)h.indices=[index];return h;
  }
- root.TRANSPORT_PORTS={register:register,supports:supports,relay:relay,resolve:resolve,fluidResources:fluidResources,covers:covers,near:near,coverKind:coverKind,coverAllows:coverAllows,inputSide:inputSide,outputSide:outputSide,box:box,acceptsItem:acceptsItem,acceptsFluid:acceptsFluid,inputTankCaps:inputTankCaps,itemHandler:itemHandler,itemSlotCap:itemSlotCap,capacityForItem:capacityForItem,moveItem:moveItem,moveFluid:moveFluid,sameFluidStorage:sameFluidStorage,machineFluid:machineFluid,fluidParts:fluidParts,fluidSlots:fluidSlots,fluidPlan:fluidPlan,manualFluid:manualFluid};
+ root.TRANSPORT_PORTS={register:register,supports:supports,relay:relay,resolve:resolve,fluidResources:fluidResources,covers:covers,near:near,coverKind:coverKind,coverAllows:coverAllows,inputSide:inputSide,outputSide:outputSide,supportsFuelOutlet:supportsFuelOutlet,fuelInputAtOutlet:fuelInputAtOutlet,setOutputInput:setOutputInput,box:box,acceptsItem:acceptsItem,acceptsFluid:acceptsFluid,inputTankCaps:inputTankCaps,itemHandler:itemHandler,withItemSlotPlan:withItemSlotPlan,itemRoom:itemRoom,itemSlotCap:itemSlotCap,capacityForItem:capacityForItem,moveItem:moveItem,moveFluid:moveFluid,sameFluidStorage:sameFluidStorage,machineFluid:machineFluid,fluidParts:fluidParts,fluidSlots:fluidSlots,fluidPlan:fluidPlan,manualFluid:manualFluid};
 })(typeof window!=='undefined'?window:globalThis);

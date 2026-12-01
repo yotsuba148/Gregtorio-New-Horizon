@@ -11,6 +11,8 @@
   terms=new Set();
   anchor.forEach(function(k){
    terms.add(CONTENT.canonicalKey(k));
+   var raw=CONTENT.rawItems[k];
+   if(raw?.meta===32767)for(var member of CONTENT.byRawId[raw.id]||[])terms.add(CONTENT.canonicalKey(member));
    var type=CRAFT_TOOLS.type(k);
    if(type&&CRAFT_TOOLS.rule(k).containerTool)terms.add('tool:'+type);
   });
@@ -34,7 +36,9 @@
   if(occupied.length!==r.slots.length||occupied.some(function(i){return !enabled(S,i);})||r.width>size||r.height>size)return null;
   if(r.shapeless){var stacks=occupied.map(function(i){return Object.assign({},slots[i],{n:1});}),needs=r.slots.map(function(a){return{alternatives:a,n:1};}),plan=TX.planIngredients(stacks,needs,function(a,s){return accepts(a.alternatives,s);});if(!plan)return null;var b=[];plan.allocations.forEach(function(a){b[a.requirement]=occupied[a.slot];});return b;}
   var pattern=r.grid;if(!pattern)return null;var allowMirror=!Object.keys(r.flags||{}).some(function(k){return /mirrored$/i.test(k)&&r.flags[k]===false;});
-  for(var oy=0;oy<=size-r.height;oy++)for(var ox=0;ox<=size-r.width;ox++)for(var mirror=0;mirror< (allowMirror?2:1);mirror++){
+  var bounds=r.flags?.nativeOffset;
+  var maxX=Math.min(size-r.width,bounds?.[0]??Infinity),maxY=Math.min(size-r.height,bounds?.[1]??Infinity);
+  for(var oy=0;oy<=maxY;oy++)for(var ox=0;ox<=maxX;ox++)for(var mirror=0;mirror<(allowMirror?2:1);mirror++){
    var b=[],valid=true;for(var y=0;y<3&&valid;y++)for(var x=0;x<3;x++){var px=x-ox,py=y-oy,ri=px>=0&&px<r.width&&py>=0&&py<r.height?pattern[py*3+(mirror?r.width-px-1:px)]:-1,s=slots[y*3+x];if(ri>=0){if(!accepts(r.slots[ri],s)){valid=false;break;}b[ri]=y*3+x;}else if(s){valid=false;break;}}
    if(valid&&r.slots.every(function(_,i){return Number.isInteger(b[i]);}))return b;
   }return null;

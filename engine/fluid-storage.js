@@ -23,14 +23,17 @@
   status: function(m, d, make){
    var tanks = m.tanksIn || [];
    var amount = tanks.reduce(function(n, t){ return n + (t && t.mb || 0); }, 0);
-   var capacity = (d.fluidInputTanks || []).reduce(function(n, v){ return n + v; }, 0);
+   var capacities = d.fluidInputTanks || [];
+   var capacity = capacities.reduce(function(n, v){ return n + v; }, 0);
+   var state = amount <= 0 ? 'storageEmpty' : amount >= capacity ? 'storageFull' : 'storing';
+   if(capacities.length === 1) return make(state, m, FLUID_PRESENTATION.storageText(tanks[0]?.f, amount, capacity));
    var label = (tanks.filter(function(t){ return t && t.mb > 0; })
      .map(function(t){ return (root.GD.fluids || {})[t.f] || t.f; }).join('、') || '空罐');
-   return make(amount <= 0 ? 'storageEmpty' : amount >= capacity ? 'storageFull' : 'storing', m,
+   return make(state, m,
      label + '，' + amount + ' / ' + capacity + ' mB');
   },
   layout: function(d){
-   if(!d.requiresStructure) return null;
+   if(!d.requiresStructure && d.containerProcessing) return null;
    return {cells: [{kind: 'fin', index: 0, x: 8, y: 8}], circuit: null, progress: null, width: 34, height: 34};
   }
  });

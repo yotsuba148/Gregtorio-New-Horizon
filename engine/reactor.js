@@ -135,19 +135,87 @@
     return (d.fuels || []).some(function (f) { return f.rod === k || f.coolant === k; });
   }
 
+  function component(k, damage) {
+    return damage === 0 ? {k:k,n:1} : {k:k,n:1,dmg:damage};
+  }
+
+  function fuelLife(stack) {
+    var key=stack&&CONTENT.canonicalKey(stack.k);
+    if (!key || !data().fuels.some(function(f){return f.rod===key;})) return '';
+    var remaining=ITEM_DURABILITY.remaining({k:key,dmg:stack.dmg});
+    var seconds=remaining>0?Math.max(1,Math.round(remaining)):0;
+    return '剩余寿命 '+seconds.toLocaleString('zh-CN')+' 秒';
+  }
+
+  function unused(k, item) {
+    return typeof k==='string'&&item?.dmg===0&&GD.isStackableDurable(CONTENT.canonicalKey(k));
+  }
+
+  function restack(slots) {
+    if (!Array.isArray(slots)) return;
+    var affected=new Set(), available=new Map();
+    for (var item of slots) if (unused(item?.k,item)) affected.add(CONTENT.canonicalKey(item.k));
+    if (!affected.size) return;
+    slots.forEach(function(item,i){
+      if (!item) return;
+      var key=CONTENT.canonicalKey(item.k);
+      if (!affected.has(key)) return;
+      if (unused(key,item)) delete item.dmg;
+      if (GTTransactions.isInstance(item) || !Number.isSafeInteger(item.n) || item.n<1) return;
+      var limit=CONTENT.maxStack(key), target=available.get(key);
+      if (target) {
+        var moved=Math.min(limit-target.n,item.n);
+        target.n+=moved;item.n-=moved;
+        if (target.n===limit) available.delete(key);
+        if (!item.n) {slots[i]=null;return;}
+      }
+      if (item.n<limit) available.set(key,item);
+    });
+  }
+
+  function migrateUnusedComponents(S) {
+    restack(S.inv);
+    for (var chest of S.chests||[]) restack(chest.slots);
+    for (var entry of Object.values(S.warehouse||{})) {
+      if (!Array.isArray(entry?.items) || !Number.isSafeInteger(entry.n)) continue;
+      entry.items=entry.items.filter(function(item){
+        if (!unused(item?.k,item)) return true;
+        delete item.dmg;
+        if (GTTransactions.isInstance(item) || item.n!==1) return true;
+        entry.n++;
+        return false;
+      });
+    }
+    var seen=new WeakSet();
+    function visit(value) {
+      if (!value || typeof value!=='object' || seen.has(value)) return;
+      seen.add(value);
+      if (typeof value.n==='number' && unused(value.k,value)) delete value.dmg;
+      if (value.kind==='item' && unused(value.key,value.attributes)) {
+        delete value.attributes.dmg;
+        if (!Object.keys(value.attributes).length) delete value.attributes;
+      }
+      for (var [field,child] of Object.entries(value)) {
+        if (field!=='recipe' && field!=='pattern' && field!=='aePattern') visit(child);
+      }
+    }
+    visit(S);
+  }
+
   function components(m){
     var r=ensure(m),f=fuel(r.loadedMode||r.mode),limit=ITEM_DURABILITY.max(f.coolant);
     var rods=r.rods.filter(function(v){return v!=null;}).map(function(v){
-      return v>=1?{k:ITEM_DURABILITY.spent(f.rod),n:1}:{k:f.rod,n:1,dmg:v*ITEM_DURABILITY.max(f.rod)};
+      return v>=1?{k:ITEM_DURABILITY.spent(f.rod),n:1}:component(f.rod,v*ITEM_DURABILITY.max(f.rod));
     });
     return rods.concat(r.cells.filter(function(v){return v!=null;}).map(function(v){
-      return v>=limit?coolantProduct(f.coolant):{k:f.coolant,n:1,dmg:v};
+      return v>=limit?coolantProduct(f.coolant):component(f.coolant,v);
     }));
   }
   function setMode(m,mode){var r=ensure(m);if(!data().fuels.some(function(f){return f.id===mode;})||components(m).length)return false;r.mode=mode;delete r.loadedMode;return true;}
   function clearComponents(m){var r=ensure(m);r.rods.fill(null);r.cells.fill(null);r.clock=0;r.outputTicks=0;r.outputPower=0;delete r.loadedMode;}
   function unload(S,m){var r=ensure(m),all=components(m),result=COMMANDS.returnItems(S,all,{drops:true});if(!result.ok)return result;clearComponents(m);return result;}
   ITEM_STORES.registerEntity('reactor-components',function(S,m){if((DEFS.of(m.k)||{}).behavior!=='gt_ic2_reactor')return;return {views:[ITEM_STORES.view(m.uid+':reactor-components',m.reactor,components(m),{clear:function(){clearComponents(m);}})]};});
-  root.REACTOR={outputPower:outputPower,ensure:ensure,components:components,setMode:setMode,unload:unload,fuel:fuel};
+  SAVE_MIGRATIONS.register('reactor-unused-components',{steps:[migrateUnusedComponents]});
+  root.REACTOR={outputPower:outputPower,ensure:ensure,components:components,setMode:setMode,unload:unload,fuel:fuel,fuelLife:fuelLife};
   root.ENGINE.registerBehavior('gt_ic2_reactor', { ensure: ensure, tick: tick, mount: mount, acceptsItem: acceptsItem, signature: signature });
 })(typeof window !== 'undefined' ? window : globalThis);

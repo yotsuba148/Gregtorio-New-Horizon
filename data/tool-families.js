@@ -7,6 +7,7 @@
   var TOOL = /^(gregtech:gt\.metatool\.\d+@\d+)(~.*)?$/;
   var family = {}, toolIdx = {};
   items.forEach(function (it, i) {
+    if(TOOL_CLEANUP.retired.has(it.k))return;
     var m = TOOL.exec(it.k || '');
     if (!m) return;
     toolIdx[i] = 1;

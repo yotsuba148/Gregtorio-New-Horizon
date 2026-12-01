@@ -40,7 +40,7 @@
       var d = AE_DEVICES.spec(m);
       if (d) {
         var state = AE_DEVICES.ensure(m),
-          side = m.outFace == null ? d.role === 'interface' ? -1 : 1 : m.outFace;
+          side = DEFS.canSetOutput(DEFS.of(m.k)) ? (m.outFace ?? (d.role === 'interface' ? -1 : 1)) : -1;
         if (AE_UPGRADES.supports(m)) AE_UPGRADES.reconcile(S, m);
         out.push({
           id: m.uid,

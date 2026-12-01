@@ -20,7 +20,7 @@
         if(!order||order.status!=='running')continue;
         var changed=false;
         for(var flight of order.flights.slice()){
-          if(flight.feeding)continue;
+          if(flight.feeding||flight.craftReceiver)continue;
           var expected=flight.pending.find(function(r){return R.identity(r)===id;});
           if(!expected)continue;
           var count=Math.min(left,expected.amount),accepted=count;

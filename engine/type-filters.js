@@ -67,7 +67,8 @@
   var k='gregtech:gt.blockmachines@'+(9250+tier),item=C.item(k);
   if(!item||!GD.items[k]||!CONTENT_SCOPE.allowed(k))continue;
   var cat='type_filter_'+tier,slots={in:9,out:0,fluid:0},name=tiers[tier]+'类型过滤器';keys.push(k);
-  GD.extraMachineDefinitions.push({key:k,cat:cat,cn:name,entityName:name,tag:DEFS.tagOf(tier),tier:tier,volt:DEFS.voltOf(tier),behavior:'type_filter',orderFamily:'类型过滤器',recipeMap:'none:type_filter',slots:slots,preserveItemSlots:true,storage:true,fluidInputTanks:[],fluidOutputTanks:[],energyCapacity:0,startEnergy:0,amperage:0,energyRelay:false,minimumOutputEnergy:0,autoItems:false,autoFluids:false,hideFluidOutput:true,hideIOToggles:true,runSwitch:false,controlCircuit:false,resetOnDismantle:true,windowWidth:430});
+  var voltage=DEFS.voltOf(tier);
+  GD.extraMachineDefinitions.push({key:k,cat:cat,cn:name,entityName:name,tag:DEFS.tagOf(tier),tier:tier,volt:voltage,behavior:'type_filter',orderFamily:'类型过滤器',recipeMap:'none:type_filter',slots:slots,preserveItemSlots:true,storage:true,fluidInputTanks:[],fluidOutputTanks:[],energyCapacity:512+voltage*50,startEnergy:0,amperage:2,energyRelay:true,minimumOutputEnergy:512,autoItems:false,autoFluids:false,hideFluidOutput:true,hideIOToggles:true,runSwitch:false,controlCircuit:false,resetOnDismantle:true,windowWidth:430});
   GD.machines.cats.push({id:cat,cn:name,slots:slots,tiers:[{t:tier,k:k,name:name,tag:DEFS.tagOf(tier)}]});
  }DEFS.rebuild();
 

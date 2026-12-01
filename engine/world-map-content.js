@@ -7,7 +7,7 @@
    river:{groups:['river'],facilities:['wash']},
    cave:{groups:['cave'],sources:['hunt_spiders','hunt_skeletons']},
    mines:{groups:['smallOres'],links:['veins','hammer']},
-   village:{groups:['village','processing'],facilities:['bench','furnace','smeltery'],links:['legacy-villages']},
+   village:{groups:['village','processing'],facilities:['bench','furnace','smeltery']},
    twilight:{links:['twilight']},
    flowers:{groups:['meadow']}, pasture:{groups:['pasture']},
    desert:{sources:['dig_sand','gather_cactus']}, oil:{links:['oil']},
@@ -30,7 +30,7 @@
    outer:{groups:['wilds']}
   }
  };
- const discoveryOnly=new Set(['village_search','find_liquid_oil','slime_island_search','locate_stronghold']);
+ const discoveryOnly=new Set(['find_liquid_oil','slime_island_search','locate_stronghold']);
  const noSources=[];
  const empty={facilities:[],links:[],sources:noSources};
  const explicit=new Map();

@@ -2,9 +2,10 @@
   'use strict';
   const layers=[['soil','种植土'],['bottom','底土']];
   const actions=[
-    ['water','浇水','也可拿着水桶或水单元左键点地块'],['fertilizer','施肥','也可拿着肥料左键点地块'],['weed','除草'],
-    ['analyze','鉴定'],['seed','拔下取种','拔下作物，有概率取回种子'],['rack','收回作物架']
+    ['water','浇水','手持水桶或水单元，左键点地块'],['fertilizer','施肥','手持肥料，左键点地块'],['weed','除草'],
+    ['analyze','鉴定'],['seed','拔下取种','拔下后有概率获得种子袋'],['rack','收回作物架']
   ];
+  const traits=[['growth','生长'],['gain','产量'],['resistance','抗性']];
   const messages={
     RACK:'作物架只能叠放两层，长有作物时请先拔下作物',
     FARM:'这种作物需要种在工业农场',
@@ -77,6 +78,10 @@
     else if (action==='seed') finish(ui,FARMING.harvest(S,pos,true),true);
     else if (action==='weed') finish(ui,FARMING.trim(S,pos),false);
     else if (action==='analyze') finish(ui,FARMING.analyze(S,pos),false);
+    else if (action==='water') {
+      const result=FARMING.water(S,pos);
+      finish(ui,result,!!result.consumed?.length);
+    }
     else finish(ui,FARMING.tend(S,pos,action),true);
   }
   function plotTooltip(S,p,crop,progress) {
@@ -84,15 +89,14 @@
     const lines=[name];
     if (p?.rack&&p.weeds) lines.push('需要除草');
     else if (crop) {
-      if (!CROP_GROWTH.bottomFits(crop.bottom,p.bottom)) lines.push('底土需要'+crop.bottom.map(soilNames).join('及'));
+      if (!CROP_GROWTH.bottomFits(crop.bottom,p.bottom)) lines.push('需要'+crop.bottom.map(soilNames).join('及')+'作底土');
       else if (progress>=1) lines.push('已成熟，空手右键收获');
       else if (!CROP_GROWTH.lightFits(crop,S)) lines.push('等待合适光照');
       else lines.push('生长中 '+Math.floor(progress*100)+'%');
-      const seed=p.seed;
-      lines.push(seed.scanned?'生长 '+seed.growth+'　产量 '+seed.gain+'　抗性 '+seed.resistance:'未鉴定');
+      lines.push(p.seed.scanned?traits.map(([key,label])=>label+' '+p.seed[key]).join('　'):'未鉴定');
     } else if (p?.rack===2) lines.push('等待杂交');
-    else if (p?.rack) lines.push(p.soil?'拿着种子左键种植':'需要种植土');
-    else lines.push('拿着作物架左键放置');
+    else if (p?.rack) lines.push(p.soil?'手持种子左键种植':'需要种植土');
+    else lines.push('手持作物架左键放置');
     lines.push('种植土　'+(p?.soil?nameOf(p.soil):'未设置'),'底土　'+(p?.bottom?nameOf(p.bottom):'未设置'));
     return lines.join('\n');
   }
@@ -151,6 +155,7 @@
     ui.tiles.forEach((node,i)=>paintTile(ui,node,ui.farm.plots[i],i===ui.pos,neighbors.has(i),daylight));
 
     setText(ui.title,'地块 '+(ui.pos+1));
+    for (const [key,value] of ui.traits) setText(value,p?.seed?.scanned?String(p.seed[key]):'—');
     const heldKey=ITEM_CURSOR.held(ui.S)?.k;
     if (ui.heldKey!==heldKey) {
       const seed=heldKey&&CROP_SEEDS.fromItem(heldKey);
@@ -188,14 +193,16 @@
       '<div class="fx-board-actions" data-item-controls><button type="button" class="fx-tool" data-farm-create>＋ 新建田地</button></div></header>'+
       '<div class="gn-layout" style="'+layoutStyle+'"><div class="gn-field" data-item-controls>'+FARM_FIELDS.cells.map(plotHTML).join('')+'</div>'+
       '<section class="gn-detail" aria-label="地块设置"><h2></h2><div class="gn-layers">'+layers.map(layerHTML).join('')+'</div>'+
-      '<div class="gn-controls">'+actions.map(actionHTML).join('')+'</div></section></div></section>';
+      '<div class="gn-controls">'+actions.map(actionHTML).join('')+'</div>'+
+      '<dl class="gn-traits">'+traits.map(([key,label])=>'<div><dt>'+label+'</dt><dd data-trait="'+key+'">—</dd></div>').join('')+'</dl></section></div></section>';
     const tiles=Array.from(host.querySelectorAll('[data-plot]'),(el,i)=>{
       el.setAttribute('aria-label','地块 '+(i+1));
       return {el,rack:el.querySelector('.gn-rack-icon'),image:el.querySelector('img'),name:el.querySelector('.gn-plot-name')};
     });
     const soils=Array.from(host.querySelectorAll('[data-layer]'),select=>({select,layer:select.dataset.layer}));
     const buttons=Object.fromEntries(Array.from(host.querySelectorAll('[data-action]'),el=>[el.dataset.action,el]));
-    const ui=host._nursery={S,farm,tiles,soils,buttons,pos:0,save,title:host.querySelector('h2')};
+    const traitValues=Array.from(host.querySelectorAll('[data-trait]'),el=>[el.dataset.trait,el]);
+    const ui=host._nursery={S,farm,tiles,soils,buttons,traits:traitValues,pos:0,save,title:host.querySelector('h2')};
     FARM_FIELD_BAR.mount(host.querySelector('.gn-field-bar'),S,next=>{
       ui.farm=next;
       ui.pos=0;

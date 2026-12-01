@@ -38,6 +38,7 @@
         accept: function (v, a) { return t.offer ? t.offer(v, a) : 0; }
       });
     });
+    var reuseRoute = input.reuseRoute === true;
     var delivered = 0, packets = 0, wasted = 0, groupLeft = {};
     root.POWER_PACKETS.reset(net);
     (input.generators || []).forEach(function (g) {
@@ -74,7 +75,7 @@
             return;
           }
         }
-        var r = root.POWER_PACKETS.emit(net, { voltage: volt, amps: amps, links: [o.face] });
+        var r = root.POWER_PACKETS.emit(net, { voltage: volt, amps: amps, links: [o.face], reuseRoute: reuseRoute });
         delivered += r.sent;
         packets += r.amps;
         if (o.group) groupLeft[o.group] -= r.amps;

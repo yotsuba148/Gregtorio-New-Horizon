@@ -139,7 +139,8 @@
     if (stack && (!stack.k || !CONTENT.item(stack.k))) stack = null;
     var faceKind = face && face.kind, faceKey = face && (face.key || face.k), faceHtml = face ? (faceKind === 'fluid' ? FLUID_PRESENTATION.html(faceKey, 30) : iconHtml(faceKey, 30)) : null;
     return '<button type="button" class="ae-slot" data-transfer-ref="' + esc(JSON.stringify(ref)) +
-      '" data-tip="' + esc(stack ? (face ? label(face) : nameOf(stack.k)) : tip || '空槽位') + '"' + (stack ? ' data-lookup-key="' +
+      '"' + (stack || tip ? ' data-tip="' + esc(stack ? (face ? label(face) : nameOf(stack.k)) : tip) +
+        '"' : ' aria-label="空槽位"') + (stack ? ' data-lookup-key="' +
         esc(stack.k) + '"' : '') + '>' + (stack ? (faceHtml || iconHtml(stack.k, 30)) + '<b>' + ((stack.n || 1) > 1 ?
         number(stack.n) : '') + '</b>' : '<span>＋</span>') + '</button>';
   }
@@ -149,8 +150,8 @@
     var key = resource && resource.key,
       formula = key && resource.kind === 'item' && root.ITEM_DESCRIPTIONS ? root.ITEM_DESCRIPTIONS.formula(key) : '',
       hasStock = resource && stock != null,
-      tip = resource ? (label(resource) + (formula ? '\n' + formula : '') + (hasStock ? '\n网络库存 ' + number(stock) : '') + '\n空手点击清除')
-        : (fluid ? '空手点击设置流体' : '空手点击设置物品');
+      tip = resource ? (label(resource) + (formula ? '\n' + formula : '') + (hasStock ? '\n网络库存 ' + number(stock) : '') + '\n清除标记')
+        : (fluid ? '设置流体过滤' : '设置物品过滤');
     return '<button type="button" class="ae-slot ae-ghost" data-ae-sample="' + index + '" data-ae-field="' +
       field + '"' + (fluid ? ' data-ae-fluid="1"' : '') + ' data-tip="' + esc(tip) + '"' + (resource ? lookup(resource) : '') + '>' +
       (resource ? icon(resource) : '<span>＋</span>') + (hasStock && stock > 0 ? '<b class="ae-ghost-stock">' + number(stock) + '</b>' : '') + '</button>';
@@ -361,19 +362,19 @@
       return '<span class="ae-slot ae-recipe-slot empty" data-tip="' + esc(value.reason) + '">!</span>';
     }
     if (value.mismatch) {
-      return '<span class="ae-slot ae-recipe-slot empty" data-tip="九格拼不出工作台配方，无法显示产物">?</span>';
+      return '<span class="ae-slot ae-recipe-slot empty" data-tip="没有匹配的工作台配方">?</span>';
     }
     var r = value.resource,
       isVirtual = value.virtualIndex != null,
       editable = !!value.field,
       tip = label(r) + (r.kind === 'fluid' ? '，' + number(r.amount) + ' mB' : ' ×' + number(r.amount)) + (
-        isVirtual ? '，虚拟' : value.reusable ? '，不消耗' : '') + (editable ? '，左键清除或复制手持物品，右键减量，中键设置数量' : '');
+        isVirtual ? '，虚拟' : value.returned ? '，归还' : value.reusable ? '，不消耗' : '');
     return '<button type="button" class="ae-slot ae-recipe-slot' + (isVirtual ? ' ae-virtual-slot' : '') +
       '"' + (editable ? ' data-ae-remove-entry="' + value.field + ':' + value.index + '" data-ae-remove-amount="' + r.amount + '"' +
         (value.craftingSlot != null && !isVirtual ? ' data-ae-crafting-slot="' + value.craftingSlot + '"' : '') : '') +
       (isVirtual ? ' data-ae-remove-virtual="' + value.virtualIndex + '"' : '') + ' data-tip="' + esc(
         tip) + '"' + lookup(r) + '>' + icon(r, 28) + '<b>' + number(r.amount) + '</b>' + (isVirtual ?
-        '<small>虚拟</small>' : value.reusable ? '<small>∞</small>' : '') + '</button>';
+        '<small>虚拟</small>' : value.returned ? '<small>归还</small>' : value.reusable ? '<small>∞</small>' : '') + '</button>';
   }
 
   function recipeSection(section, kind) {
@@ -381,18 +382,6 @@
       '" style="--ae-pattern-cols:' + section.columns + ';--ae-pattern-rows:' + section.rows +
       '"><div class="ae-pattern-viewport" aria-label="' + (kind === 'in' ? '样板原料' : '样板产物') +
       '"><div class="ae-pattern-grid">' + section.allCells.map(recipeSlot).join('') + '</div></div></div>';
-  }
-
-  /* 空白样板槽缺货时按原版提示网络里还有多少张 */
-  function blankTip(v) {
-    var n = 0;
-    try {
-      var c = AE_FACTORY.get(v.S);
-      c.network.snapshot(v.m.uid).forEach(function (r) {
-        if (r.key === AE_INVENTORY.blank) n += r.amount;
-      });
-    } catch (e) { n = 0; }
-    return '空白样板，网络中有 ' + n + ' 张';
   }
 
   function renderDraft(v) {
@@ -427,13 +416,13 @@
         uid: v.m.uid,
         field: 'encoding',
         index: 0
-      }, v.s.encoding[0], blankTip(v)) + '<button type="button" class="btn" data-ae-encode data-tip="写入样板，Shift：写入物品栏，Ctrl+Shift：批量写入物品栏"' + (p && (p.mode === 'crafting' ? !!p.outputs.length && !!(p.inputs || []).length && !(p.clearedSlots || []).length : p.outputs.length && (p.inputs.length || p.reusable.length || p.virtual.length)) ?
+      }, v.s.encoding[0], '') + '<button type="button" class="btn" data-ae-encode data-tip="Shift 写入物品栏"' + (p && (p.mode === 'crafting' ? !!p.outputs.length && !!(p.inputs || []).length && !(p.clearedSlots || []).length : p.outputs.length && (p.inputs.length || p.reusable.length || p.virtual.length)) ?
         '' : ' disabled') + '>写入 ↓</button>' + slot({
         type: 'ae:slot',
         uid: v.m.uid,
         field: 'encoding',
         index: 1
-      }, v.s.encoding[1], '已编码样板') : '<button type="button" class="btn" data-ae-craft' + (p && p.outputs.length ? '' :
+      }, v.s.encoding[1], '') : '<button type="button" class="btn" data-ae-craft' + (p && p.outputs.length ? '' :
         ' disabled') + '>合成一次</button>') + '</div></div>';
     UI_KIT.patch(host, h);
   }
@@ -604,7 +593,7 @@
         '</strong></div>' +
         '<div class="ae-order-target">' + icon(target) + '<span>' + esc(label(target)) +
         '<small class="ae-production" data-ae-production>' + (p && p.production ? '制作 ' + number(p.production.amount) + (target.kind === 'fluid' ? ' mB' : ' 个') : '&nbsp;') + '</small></span><label>数量 <input type="number" data-ae-order-amount min="1" max="1000000000" value="' +
-        target.amount + '"></label><button class="btn ae-recalculate" data-ae-calculate data-tip="重新计算" aria-label="重新计算">⟳</button></div>';
+        target.amount + '"></label><button class="btn ae-recalculate" data-ae-calculate aria-label="重新计算">⟳</button></div>';
       h += '<div class="ae-plan-filter"><input type="search" autocomplete="off" placeholder="搜索材料" data-ae-material-search value="' +
         esc(opened.materialSearch || '') + '"><button class="btn' + (opened.missingOnly ? ' on' : '') +
         '" data-ae-missing-only aria-pressed="' + !!opened.missingOnly + '">只看缺失</button></div>' +
@@ -643,7 +632,7 @@
     return values.map(function(stack, i) {
       var face = field === 'patterns' ? patternIcon(stack) : null;
       return slot({type: 'ae:slot', uid: v.m.uid, field: field, index: i}, stack,
-        field === 'patterns' ? '已编码样板' : '空物品槽', face);
+        field === 'patterns' ? '已编码样板' : '', face);
     }).join('');
   }
 
@@ -683,7 +672,7 @@
 
   function chip(row, kind) {
     var pct = row.total ? Math.min(100, Math.round(row.done / row.total * 100)) : 0;
-    return '<div class="ae-chip ' + (row.failed ? 'failed' : kind) + '" data-tip="' +
+    return '<div class="ae-chip ' + (row.failed ? 'failed' : kind) + '"' + lookup(row.item) + ' data-tip="' +
       esc(label(row.item) + ' ' + number(row.done) + '/' + number(row.total) +
         (row.failed ? '，未开始' : '')) + '">' + icon(row.item, 22) +
       '<b>' + number(row.done) + '/' + number(row.total) + '</b>' +
@@ -708,7 +697,11 @@
     }
     (cpu.resources || []).forEach(function (r) { bump(r, 'stored', r.amount); });
     (((cpu.order || {}).flights) || []).forEach(function (f) {
-      (f.pending || []).forEach(function (r) { bump(r, 'active', r.amount); });
+      var products=f.craftReceiver&&cpu.order.tasks[f.task]?.pattern.outputs;
+      (f.pending || []).forEach(function (r) {
+        if(!products||products.some(function(o){return R.identity(o)===R.identity(r);}))
+          bump(r, 'active', r.amount);
+      });
     });
     (((cpu.order || {}).tasks) || []).forEach(function (t) {
       var left = Math.max(0, (t.batches || 0) - (t.completed || 0));
@@ -727,21 +720,21 @@
       (j ? '<button class="btn" data-ae-suspend="' + esc(cpu.id) + '">' + (cpu.suspended ? '继续' : '暂停') +
         '</button><button class="btn" data-ae-cancel-order="' + esc(cpu.id) + '">取消</button>' : '') + '</header>';
     if (!j) return '<article class="ae-cpu-row">' + head + (cpu.planTarget?
-      '<div class="ae-cpu-empty">'+esc(label(cpu.planTarget))+' · '+orderStatus(v,cpu)+'</div><footer>'+
+      '<div class="ae-cpu-empty"><span'+lookup(cpu.planTarget)+'>'+esc(label(cpu.planTarget))+'</span>'+' · '+orderStatus(v,cpu)+'</div><footer>'+
       (cpu.planFailure?'<button class="btn" data-ae-retry-plan="'+esc(cpu.id)+'">重试</button>':'')+
       '<button class="btn" data-ae-cancel-order="'+esc(cpu.id)+'">取消</button></footer>':
       '<div class="ae-cpu-empty">空闲</div>')+'</article>';
     var amounts = cpuAmounts(cpu).filter(function (row) { return row.stored || row.active || row.pending; })
         .sort(function (a, b) { return (b.active + b.pending) - (a.active + a.pending); }).slice(0, 6),
       amountHtml = amounts.length ? '<div class="ae-cpu-amounts">' + amounts.map(function (row) {
-        return '<div class="ae-cpu-amount">' + icon(row.resource) + '<span>' + esc(label(row.resource)) +
+        return '<div class="ae-cpu-amount"' + lookup(row.resource) + '>' + icon(row.resource) + '<span>' + esc(label(row.resource)) +
           '</span><small>现存 ' + number(row.stored) + '，正在合成 ' + number(row.active) + '，计划合成 ' + number(row.pending) + '</small></div>';
       }).join('') + '</div>' : '';
     var g = cpuGroups(cpu), body = '';
     if (g.running.length) body += chipGroup('running', '合成中', g.running, '');
     if (g.waiting.length) body += chipGroup('waiting', '等待中', g.waiting,
       j.blocked && !waitingCode(j.blocked.code) ? (errors[j.blocked.code] || j.blocked.code) : '');
-    return '<article class="ae-cpu-row">' + head + amountHtml + '<div class="ae-cpu-target">' + icon(j.target, 26) +
+    return '<article class="ae-cpu-row">' + head + amountHtml + '<div class="ae-cpu-target"' + lookup(j.target) + '>' + icon(j.target, 26) +
       '<strong>' + esc(label(j.target)) + '</strong><span>× ' + number((j.production || j.target).amount) +
       (j.target.kind === 'fluid' ? ' mB' : '') + '</span></div><div class="ae-cpu-progress">' +
       '<progress max="' + Math.max(1, total) + '" value="' + done +
@@ -770,19 +763,19 @@
         }).join('') + '</div><div class="ae-interface-row ae-interface-six" aria-label="流体库存">' +
         s.fluids.map(function(t, i) {
           var tip = t ? FLUID_PRESENTATION.name(t.f) + '，' + number(t.mb) + ' / ' +
-            number(d.tankCapacity) + ' mB' : '空流体槽，' + number(d.tankCapacity) + ' mB';
+            number(d.tankCapacity) + ' mB' : '';
           return '<button type="button" class="ae-slot ae-interface-tank" data-transfer-ref="' +
-            esc(JSON.stringify({type: 'ae:fluid', uid: v.m.uid, index: i})) + '" data-tip="' + esc(tip) +
-            '"' + (t ? ' data-lookup-fluid="' + esc(t.f) + '"' : '') + '>' +
+            esc(JSON.stringify({type: 'ae:fluid', uid: v.m.uid, index: i})) + '"' +
+            (tip ? ' data-tip="' + esc(tip) + '"' : ' aria-label="流体槽"') + (t ? ' data-lookup-fluid="' + esc(t.f) + '"' : '') + '>' +
             FLUID_RENDERER.html(null, d.tankCapacity).replace('data-fluid-level',
               'data-fluid-level data-ui-preserve') +
             '<b>' + (t ? number(t.mb) : '') + '</b></button>';
         }).join('') + '</div></section>';
     }
     h += '<aside class="ae-interface-facing">' + directions(v.m) + '<div class="ae-interface-options">' +
-      '<button type="button" class="btn" data-ae-blocking="blocking" aria-pressed="'+s.blocking+'" data-tip="阻挡模式：'+(s.blocking?'开，目标输入未清空时停止投料':'关，忽略目标容器的内容')+'" aria-label="阻挡模式">'+
+      '<button type="button" class="btn" data-ae-blocking="blocking" aria-pressed="'+s.blocking+'" data-tip="'+(s.blocking?'目标容器空置后输出':'无视目标容器是否空置')+'" aria-label="阻挡模式">'+
       '<i class="ae-opt-dot"></i><span>阻挡</span></button>'+
-      '<button type="button" class="btn" data-ae-blocking="smartBlocking" aria-pressed="'+s.smartBlocking+'" data-tip="智能阻挡：'+(s.smartBlocking?'开，同一张样板连续投料不等输入清空':'关，每次投料都等目标输入清空')+'" aria-label="智能阻挡">'+
+      '<button type="button" class="btn" data-ae-blocking="smartBlocking" aria-pressed="'+s.smartBlocking+'"'+(s.smartBlocking?' data-tip="允许同一张样板连续投料"':'')+' aria-label="智能阻挡">'+
       '<i class="ae-opt-dot"></i><span>智能</span></button></div><section class="ae-interface-upgrades"><h4>升级</h4><div class="ae-upgrade-slots">' +
       AE_UPGRADES.slots(v.m).map(function(stack, i) { return slot({type: 'ae:upgrade', uid: v.m.uid, index: i}, stack, '升级卡'); }).join('') +
       '</div></section></aside></div>';
@@ -858,7 +851,7 @@
         var on = fluid ? fluidEnabledFlags[i] : enabledFlags[i];
         return '<button type="button" class="ae-maint-switch' + (on ? ' on' : '') +
           '" data-ae-maint-enable="' + i + '" data-ae-maint-switch-fluid="' + (fluid ? '1' : '') +
-          '" data-tip="' + (on ? '已启用，点击停用' : '已停用，点击启用') + '">' + (on ? '开' : '关') + '</button>';
+          '" aria-pressed="' + !!on + '">' + (on ? '开' : '关') + '</button>';
       };
       // 标记槽只记身份：空手点清除，拿着东西点就是替换
       var markerSlot = function(field, i, mark, tip, face) {
@@ -866,19 +859,18 @@
           key = mark && mark.key,
           body = key ? (kind === 'fluid' ? FLUID_PRESENTATION.html(key, 30) : iconHtml(key, 30)) : '<span>＋</span>',
           formula = key && root.ITEM_DESCRIPTIONS ? root.ITEM_DESCRIPTIONS.formula(key) : '',
-          tipText = key ? (nameOf(key) + (formula ? '\n' + formula : '') + '\n空手点击清除') : '空手点击设置';
+          tipText = key ? label(mark) + (formula ? '\n' + formula : '') : field === 'fluidMarks' ? '标记流体' : '标记物品';
         return '<button type="button" class="ae-slot ae-ghost" data-ae-marker="' + i + '" data-ae-marker-field="' +
           field + '" data-tip="' + esc(tipText) + '">' + body + '</button>';
       };
-      h += '<p class="ae-note">低于设定数量时自动下单补齐。</p>' +
-        '<h4>保持物品</h4><div class="ae-maintain">' +
+      h += '<h4 data-tip="库存低于设定量时自动下单">保持物品</h4><div class="ae-maintain">' +
         Array.from({length: 9}, function(_, i) {
           return '<div class="ae-maintain-row">' +
             markerSlot('itemMarks', i, itemSamples[i], '要保持的物品') +
             '<input type="number" min="0" data-ae-maint="' + i + '" value="' + (itemAmounts[i] || 0) +
             '" placeholder="数量">' + switchBtn(i, false) + '</div>';
         }).join('') + '</div>' +
-        '<h4>保持流体</h4><div class="ae-maintain">' +
+        '<h4 data-tip="库存低于设定量时自动下单">保持流体</h4><div class="ae-maintain">' +
         Array.from({length: 9}, function(_, i) {
           var held = fluidSamples[i], heldKey = held && (held.key || held.k),
             fluid = held&&held.kind==='fluid'?heldKey:heldKey?AE_MAINTAIN_FLUID(heldKey):null,
@@ -890,8 +882,8 @@
             '" placeholder="mB">' + switchBtn(i, true) + '</div>';
         }).join('') + '</div>';
       } catch (err) {
-        h += '<p class="ae-note">请求器界面出错：' +
-          esc(String(err && (err.stack || err.message) || err).slice(0, 400)) + '</p>';
+        console.error('ME 请求器界面', err);
+        h += '<p class="ae-note" role="status">请求器界面加载失败</p>';
       }
     }
     if(d.role==='interface'&&AE_UPGRADES.count(v.m,'craftingLock')){
@@ -899,23 +891,23 @@
       h+='<div class="ae-setting-row"><label>合成锁定 <select data-ae-lock-mode>'+Object.keys(lockNames).map(function(k){return '<option value="'+k+'"'+((s.craftingLockMode||'NONE')===k?' selected':'')+'>'+lockNames[k]+'</option>';}).join('')+'</select></label><button class="btn" data-ae-unlock>解锁</button></div>';
     }
     if (d.role === 'wireless') {
-      h += '<p class="ae-note">两端写同一个频道名就会连成一条不限距离的线缆，把两边的网络合成一个；留空表示不连接。</p>' +
+      h += '<p class="ae-note">同维度、同频道的接入器互通。</p>' +
         '<div class="ae-setting-row"><label>频道 ' +
-        '<input data-ae-wireless maxlength="24" placeholder="例如 矿石处理" value="' + esc(s.channel) + '"></label></div>';
+        '<input data-ae-wireless data-tip="清空频道名即可断开" maxlength="24" placeholder="例如 矿石处理" value="' + esc(s.channel) + '"></label></div>';
     }
     if (d.role === 'cellworkbench') {
       var benchUsed = s.cells[0] && AE_CELLS.inspect(s.cells[0]),
         benchCap = benchUsed ? benchUsed.typeCapacity : 63,
         benchSet = s.partition.filter(Boolean).length,
         benchShown = Math.min(benchCap, Math.max(9, benchSet + 3));
-      h += '<p class="ae-note">分区里的种类是这款元件允许存储的范围，一个都不放表示什么都收。</p>' +
+      h += '<p class="ae-note">不设分区时可存任意类型。</p>' +
         '<h4>分区<small>' + benchSet + ' / ' + benchCap +
         (benchUsed ? '' : '，先放元件') + '</small></h4>' +
         '<div class="ae-slots ae-partition">' + Array.from({length: benchShown}, function(_, i) {
           var mark = AE_MARKERS.normalize(s.partition[i]);
           return '<button type="button" class="ae-slot ae-ghost" data-ae-marker="' + i +
             '" data-ae-marker-field="partition" data-tip="' +
-            esc(mark ? '允许存储，空手点击清除' : '拿着物品点击，允许这款元件存它') + '">' +
+            esc(mark ? '允许存入此物品\n空手点击清除' : '手持物品点击，设为允许存入的种类') + '">' +
             (mark ? iconHtml(mark.key, 28) : '<span>＋</span>') + '</button>';
         }).join('') + '</div>';
     }
@@ -930,15 +922,18 @@
         '>只写</option></select></div>';
       h += '<div class="ae-bus-group"><label>优先级</label><input type="number" data-ae-priority value="' +
         s.priority + '"></div>';
-      if (AE_UPGRADES.supports(v.m)) h += '<div class="ae-bus-group"><h4>升级<small>加速、容量</small></h4>' +
+      if (AE_UPGRADES.supports(v.m)) {
+        var upgradeTip = AE_UPGRADES.supportedCards(v.m).map(nameOf).join('、') || '升级卡';
+        h += '<div class="ae-bus-group"><h4>升级</h4>' +
         '<div class="ae-slots ae-bus-upgrades">' +
         AE_UPGRADES.slots(v.m).map(function(stack, i) {
           return slot({
             type: 'ae:upgrade',
             uid: v.m.uid,
             index: i
-          }, stack, '升级卡');
+          }, stack, upgradeTip);
         }).join('') + '</div></div>';
+      }
       h += '</div>';
       {
         var field = 'samples',
@@ -992,7 +987,7 @@
           ((stack.n || 1) > 1 ? '<b>' + number(stack.n) + '</b>' : '') + '</span>';
       };
       var product = (v.m.outs || [])[0];
-      h += '<h4>当前合成<small>3×3 工作台</small></h4><div class="ae-craft-row">' +
+      h += '<h4>当前合成</h4><div class="ae-craft-row">' +
         '<div class="ae-craft-grid">' + (v.m.ins || []).map(craftCell).join('') + '</div>' +
         '<span class="ae-craft-arrow">→</span>' +
         '<div class="ae-craft-out">' + craftCell(product) + '</div></div>';
@@ -1297,23 +1292,30 @@
   function renderTypeStock(scroll) {
     var view = scroll._stockView, width = scroll.clientWidth;
     if (!view || !width) return;
-    var grid = scroll.querySelector('.ae-type-stock-grid'),
-      controls = scroll.parentElement.querySelector('[data-ae-stock-pages]'),
-      columns = Math.max(1, Math.floor((width + 3) / 33)),
-      pageSize = columns * 2, pages = Math.max(1, Math.ceil(view.items.length / pageSize)),
-      current = Math.min(view.page || 0, pages - 1),
-      html = view.items.slice(current * pageSize, (current + 1) * pageSize).map(function(r) {
-        var tip = label(r) + ' × ' + r.amount.toLocaleString('en-US');
+    var space = scroll.querySelector('.ae-type-stock-grid'), grid = space.firstElementChild,
+      columns = Math.max(1, Math.floor((width + 3) / 33)), stride = 33,
+      rows = Math.ceil(view.items.length / columns);
+    var height = Math.max(0, rows * stride - 3) + 'px';
+    if (space.style.height !== height) space.style.height = height;
+    var offset = scroll.scrollTop,
+      first = Math.max(0, Math.floor(offset / stride) - 1),
+      end = Math.min(rows, Math.ceil((offset + scroll.clientHeight) / stride) + 1),
+      range = first + ':' + end + ':' + columns;
+    if (view.renderedItems === view.items && view.range === range) return;
+    view.renderedItems = view.items;
+    view.range = range;
+    var html = view.items.slice(first * columns, end * columns).map(function(r) {
+      var tip = label(r) + ' × ' + r.amount.toLocaleString('en-US');
         return '<span class="ae-slot ae-type-stock-item" role="img" data-ui-key="' + esc(R.identity(r)) +
           '" data-ae-type-item="' + esc(r.key) + '" data-tip="' + esc(tip) + '" aria-label="' + esc(tip) +
           '">' + icon(r, 21) + '<b>' + number(r.amount) + '</b></span>';
       }).join('');
-    grid.style.setProperty('--ae-type-stock-cols', columns);
-    view.page = current;
-    controls.hidden = pages === 1;
-    controls.firstElementChild.disabled = current === 0;
-    controls.lastElementChild.disabled = current + 1 >= pages;
-    controls.querySelector('output').textContent = (current + 1) + ' / ' + pages;
+    var top = first * stride + 'px';
+    if (grid.style.top !== top) grid.style.top = top;
+    if (view.columns !== columns) {
+      view.columns = columns;
+      grid.style.setProperty('--ae-type-stock-cols', columns);
+    }
     if (view.html !== html) {
       UI_KIT.patch(grid, html);
       view.html = html;
@@ -1335,14 +1337,9 @@
       return;
     if (!view) {
       view = scroll._stockView = {items:[]};
-      section.addEventListener('click', function(event) {
-        var button = event.target.closest('[data-ae-stock-page]');
-        if (!button || button.disabled) return;
-        view.page += Number(button.dataset.aeStockPage);
-        renderTypeStock(scroll);
-      });
+      scroll.addEventListener('scroll', function() { renderTypeStock(scroll); }, {passive:true});
     }
-    if (view.selection !== selection) view.page = 0;
+    if (view.selection !== selection) scroll.scrollTop = 0;
     view.selection = selection;
     view.stamp = stamp;
     view.network = session && session.network;
@@ -1366,10 +1363,8 @@
       h += '<section class="ae-item-types" data-ae-item-types><h4>取料类型</h4>'+
         '<div class="type-picks" role="group" aria-label="取料类型">'+TYPE_FILTER_UI.choices(AE_ITEM_TYPE_STOCK.configured(s))+'</div></section>';
       h += '<section class="ae-type-stock" data-ui-preserve data-ae-type-stock><h4>可用物品<span data-ae-type-count></span></h4>'+
-        '<div class="ae-type-stock-scroll" data-ae-type-scroll role="region" aria-label="可用物品">'+
-        '<p data-ae-type-status hidden></p><div class="ae-type-stock-grid"></div></div>'+
-        '<div class="mb-material-nav" data-ae-stock-pages hidden><button type="button" class="btn" data-ae-stock-page="-1" aria-label="上一页">‹</button>'+
-        '<output></output><button type="button" class="btn" data-ae-stock-page="1" aria-label="下一页">›</button></div></section>';
+        '<div class="ae-type-stock-scroll" data-ae-type-scroll role="region" aria-label="可用物品" tabindex="0">'+
+        '<p data-ae-type-status hidden></p><div class="ae-type-stock-grid"><div class="ae-type-stock-items"></div></div></div></section>';
     } else if (d.stocking) {
       // 只按槽里配置的物品键查库存，不做全网清单遍历。
       var stock = null;
@@ -1458,8 +1453,8 @@
     return '<div class="ae-jei-tools"><button type="button" data-ae-jei-write data-tip="' + writeTip +
       '" aria-label="' + writeTip + '">' +
       '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M5 1h6v6h4L8 14 1 7h4z"/></svg></button>' + (v.d.patterns ?
-        '<button type="button" class="' + (virtualize ? 'on' : '') + '" data-ae-jei-virtual data-tip="虚拟物品：' +
-        (virtualize ? '开' : '关') + '" aria-label="虚拟物品" aria-pressed="' + virtualize + '">' +
+        '<button type="button" class="' + (virtualize ? 'on' : '') + '" data-ae-jei-virtual' +
+        (virtualize ? ' data-tip="将不消耗的物品设为虚拟配置"' : '') + ' aria-label="虚拟物品" aria-pressed="' + virtualize + '">' +
         '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="m8 1 6 3v8l-6 3-6-3V4Zm0 6v8M2 4l6 3 6-3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="2 1"/></svg></button>' : '') +
       '</div>';
   }

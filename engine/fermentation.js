@@ -31,7 +31,7 @@
  function check(m,r,world,opt){
   if(m.enabled===false)return{ok:false,code:'DISABLED',text:'已停用'};
   if(!r||!r.fermentation||r.map!==map||!r.enabled)return{ok:false,code:'RECIPE_MAP',text:'需要发酵配方'};
-  var ingredients=TX.planIngredients(m.ins,r.in,function(q,s){return !s.entityUid&&ENGINE.batch.matches(q,s,r);});
+  var ingredients=TX.planIngredients(m.ins,r.in,function(q,s){return !s.entityUid&&ENGINE.batch.matches(q,s,r);},true);
   if(!ingredients)return{ok:false,code:'ITEM_INPUT',text:'等待发酵原料'};
   var modifier=resourceModifier(ingredients.consumed[0]);if(modifier==null)return{ok:false,code:'GENETICS',text:'需要读取树苗的多汁基因'};
   var charge=chargePlan(m,ingredients.remaining);if(!charge)return{ok:false,code:'REAGENT',text:'需要肥料、堆肥或覆盖物'};

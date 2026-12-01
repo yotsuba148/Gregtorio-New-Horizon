@@ -2,6 +2,7 @@
  'use strict';
  var hooks,pendingPickup=null,placeSource=null,gesture=null,lastClick=null,lastPoint={x:0,y:0},ghost=null,observer,slotClick=false,captured=null,keys={space:false};
  var selector='[data-cell="inv"],[data-cell="tool"],[data-cslot],[data-ch],[data-ms],[data-fur],[data-wp-wslot],[data-drag-cover],[data-drag-instance],[data-drag-component],[data-pipe-cover-slot],[data-transfer-ref]';
+ var unpreparedSlot=':is('+selector+'):not([draggable="false"])';
  var navigation='[data-nav],[data-dimtab],[data-space-planet],[data-space-view],[data-space-action],[data-tab],[data-popclose],[data-wp-open],[data-wp-repair],[data-casting-back],[data-drop-open],[data-drop-close],[data-drop-take-all],[data-trash-open],[data-trash-close],#save-slots,[data-save-open],.ws-modal-close,#quests,#qopen,#qtip,.fluid-picker,input,textarea,select,[contenteditable="true"]';
  function S(){return hooks.state();}
  function held(){return hooks&&ITEM_CURSOR.held(S());}
@@ -31,20 +32,29 @@
  function area(r){if(!r)return'';return r.type==='smeltery'?'smeltery:'+r.uid+':'+r.kind:r.type==='port'?'port:'+r.uid+':'+r.portUid+':'+r.kind:r.type==='bag'?'bag':r.type==='chest'?'chest:'+r.box:r.type==='machine'?'machine:'+r.uid+':'+r.kind:r.type==='furnace'?'furnace:'+(r.uid||r.furnace):r.type==='wash'?'wash:'+r.pot:r.type==='lineChest'?'lineChest:'+r.blueprintId+':'+r.cell:r.type+':'+(r.uid||r.slot);}
  function slotsIn(scope){return Array.from((scope||document).querySelectorAll(selector)).filter(visible);}
  function sources(r){return slotsIn().map(ref).filter(function(v){return area(v)===area(r);});}
- function targets(r){
-  if(root.TRASH&&TRASH.active(S())&&['bag','chest','lineChest','drop','tool'].includes(r.type))return[TRASH.target(S())];
+ function targets(r,stack){
+  if(root.TRASH&&TRASH.active(S())&&['bag','chest','warehouseDrawer','lineChest','drop','tool'].includes(r.type))return[TRASH.target(S())];
   if(root.AE_UI){var aeTargets=AE_UI.targets(r,S());if(aeTargets)return aeTargets;}
-  if(root.SMELTERY_UI){var castingTargets=SMELTERY_UI.targets(r,S());if(castingTargets)return castingTargets;}
+  if(root.SMELTERY_UI){var castingTargets=SMELTERY_UI.targets(r,S(),stack);if(castingTargets)return castingTargets;}
   if(root.TINKER_WORKSTATIONS_UI){var workstationTargets=TINKER_WORKSTATIONS_UI.targets(r,S());if(workstationTargets)return workstationTargets;}
   if(root.WORLD_SITES_UI){var siteTargets=WORLD_SITES_UI.targets(r,S());if(siteTargets)return siteTargets;}
   if(root.SPACE_UI){var spaceTargets=SPACE_UI.targets(r,S());if(spaceTargets)return spaceTargets;}
   if(root.SHARED_CARGO_UI){var cargoTargets=SHARED_CARGO_UI.targets(r,S());if(cargoTargets)return cargoTargets;}
   if(r.type!=='bag')return[{type:'bag',group:true}];
   var popup=document.getElementById('popup');
-  if(popup&&!popup.hidden){var refs=slotsIn(popup).map(ref).filter(function(v){return v&&!['bag','tool','machineStorage','structurePort','structureMaterial','structureUpgrade'].includes(v.type)&&!(['machine','port'].includes(v.type)&&['out','fout','energy'].includes(v.kind))&&!(v.type==='machine'&&v.kind==='fin')&&!(v.type==='furnace'&&v.kind==='out')&&!(v.type==='wash'&&v.kind==='output');});return refs;}
-  if(S().ui.page==='chest'){var target=WAREHOUSE.target(S());return target?[target]:[];}
+  if(popup&&!popup.hidden){
+   var matchingTool=WORLD_PANELS.equipmentSlot(stack.k);
+   return slotsIn(popup).map(ref).filter(function(v){
+    if(!v)return false;
+    if(v.type==='tool')return v.slot===matchingTool;
+    return !['bag','machineStorage','structurePort','structureMaterial','structureUpgrade'].includes(v.type)&&
+     !(['machine','port'].includes(v.type)&&['out','fout','energy'].includes(v.kind))&&
+     !(v.type==='machine'&&v.kind==='fin')&&!(v.type==='furnace'&&v.kind==='out')&&!(v.type==='wash'&&v.kind==='output');
+   });
+  }
+  if(S().ui.page==='chest')return WAREHOUSE.targets(S(),stack);
   if(S().ui.page==='craft')return Array.from({length:9},function(_,i){return{type:'workbench',index:i};}).filter(function(r){return MANUAL_WORKBENCH.enabled(S(),r.index);});
-  var s=item(r),type=s&&CRAFT_TOOLS.type(s.k);return type?[{type:'tool',slot:type}]:[];
+  var type=WORLD_PANELS.equipmentSlot(stack.k);return type?[{type:'tool',slot:type}]:[];
  }
  function movePlacement(origin,target,button){
   FACTORY.cancelPlace(S(),hooks.save);if(origin.index===target.index)return;
@@ -53,8 +63,8 @@
  }
  function reportRefunds(result,from,to){if([from,to].some(function(r){return r&&['structurePort','structureMaterial','structureUpgrade','cover','pipeCover','surfaceCover'].includes(r.type);}))return;if(hooks&&hooks.toast)(result.refunds||[]).forEach(function(p){hooks.toast(hooks.name(p.k)+' ×'+p.n+' 已放入'+(p.toBag?'物品栏':p.toWarehouse?'仓库':'掉落物'));});}
  function notify(result,from,to){if(result&&result.ok){hooks.commit(result,from,to);reportRefunds(result,from,to);render();}return result;}
- function failure(r){if(r&&r.missing&&hooks.toast){hooks.toast('缺少 '+r.missing.map(function(p){return hooks.name(p.k)+' ×'+p.n;}).join('、'));return;}var text={CONTROLLER_CONFLICT:'ME控制器冲突',NO_POWER:'ME网络断电',CASTING_CONTENTS:'先取出铸模、产物与组件，或拆除这个浇铸工位',SLOTS:'目标放不下，物品保留原处',CONTENTS:'该槽位不能交换这些物品',ITEM:'该槽位不接收这件物品',CONTAINER:'需要适合该流体的容器',FLUID:'该流体槽不接收此容器',FLUID_AMOUNT:'流体不足以装满一个容器',TANK:'流体槽空间不足',RUNNING:'等待当前批次完成',FLIGHT:'抵达后可以取回火箭和装备',OCCUPIED:'先拆除槽内的设备',OVERVOLTAGE:'发电机电压高于泵',DEPLETED:'这里的流体已抽干',DIMENSION:'尚未开通这个维度'}[r&&r.code];if(text&&hooks.toast)hooks.toast(text);}
- function quick(r,options,all,sample){var s=item(r)||sample;if(!s)return;var list=all?sources(r):[r],total=0,key=s.k;list.forEach(function(from){var v=item(from);if(!v||all==='same'&&(CONTENT.canonicalKey(v.k)!==CONTENT.canonicalKey(key)||GTTransactions.isInstance(s)&&ITEM_TRANSFER.identity(v)!==ITEM_TRANSFER.identity(s)))return;var result=ITEM_CURSOR.quick(S(),from,targets(from),options);if(result.ok)total+=result.moved;});var result={ok:total>0,k:key,moved:total};if(total)notify(result,r);else if(r.type==='bag'&&S().ui.page==='chest'&&!(root.TRASH&&TRASH.active(S()))&&hooks.toast)hooks.toast(WAREHOUSE.selected(S())?'目标箱子放不下，物品保留原处':'仓库中没有可存入的箱子');return result;}
+ function failure(r){if(r&&r.missing&&hooks.toast){hooks.toast('缺少 '+r.missing.map(function(p){return hooks.name(p.k)+' ×'+p.n;}).join('、'));return;}var text={CONTROLLER_CONFLICT:'ME控制器冲突',NO_POWER:'ME网络断电',CASTING_CONTENTS:'先取出这一列的其他物品',CASTING_POOL_SPACE:'熔池没有空间接回这一列的余液',SLOTS:'目标放不下，物品保留原处',CONTENTS:'该槽位不能交换这些物品',ITEM:'该槽位不接收这件物品',CONTAINER:'需要适合该流体的容器',FLUID:'该流体槽不接收此容器',FLUID_AMOUNT:'流体不足以装满一个容器',TANK:'流体槽空间不足',RUNNING:'等待当前批次完成',FLIGHT:'抵达后可以取回火箭和装备',OCCUPIED:'先拆除槽内的设备',OVERVOLTAGE:'发电机电压高于泵',DEPLETED:'这里的流体已抽干',DIMENSION:'尚未开通这个维度'}[r&&r.code];if(text&&hooks.toast)hooks.toast(text);}
+ function quick(r,options,all,sample){var s=item(r)||sample;if(!s)return;var list=all?sources(r):[r],total=0,key=s.k,blocked;list.forEach(function(from){var endpoint=ITEM_TRANSFER.endpoint(S(),from),v=endpoint&&endpoint.get&&endpoint.get();if(!v||all==='same'&&(CONTENT.canonicalKey(v.k)!==CONTENT.canonicalKey(key)||GTTransactions.isInstance(s)&&ITEM_TRANSFER.identity(v)!==ITEM_TRANSFER.identity(s)))return;if(endpoint.lockCode&&endpoint.locked()){blocked=blocked||endpoint.lockCode;return;}var result=ITEM_CURSOR.quick(S(),from,targets(from,v),options);if(result.ok)total+=result.moved;});var result={ok:total>0,k:key,moved:total};if(total)notify(result,r);else if(blocked)failure({code:blocked});else if(r.type==='bag'&&S().ui.page==='chest'&&!(root.TRASH&&TRASH.active(S()))&&hooks.toast)hooks.toast(WAREHOUSE.selected(S())?'目标箱子已满':'仓库中没有可存入的箱子');return result;}
  function circuit(node,e,scroll){var m=(S().fx.machines||[]).find(function(v){return String(v.uid)===String(node.dataset.cir);});if(!m)return;if(!scroll&&e.shiftKey&&e.button===0){FACTORY.toggleCircuit(m.uid,S(),hooks.save);return;}var copy=held()&&/^gregtech:gt.integrated_circuit@(\d+)$/.exec(held().k),n;if(copy)n=+copy[1];else if(!scroll&&e.shiftKey&&e.button===2)n=-1;else{var config=MULTIBLOCKS.managed(m)?MULTIBLOCKS.controllerCircuit(m):m,current=config.circuitConfigured?config.circ:-1,delta=scroll||(e.button===2?-1:1);n=current+delta;if(n>24)n=-1;if(n< -1)n=24;}FACTORY.setCircuit(m.uid,n,S(),hooks.save);render();}
  function render(){
   if(!hooks)return;var real=held(),placement=!real&&root.FACTORY&&FACTORY.placementCursor&&FACTORY.placementCursor(S()),s=real||placement;if(!ghost){ghost=document.createElement('div');ghost.className='item-cursor';ghost.setAttribute('aria-hidden','true');document.body.appendChild(ghost);}
@@ -62,7 +72,13 @@
  }
  function clearPreview(){if(!hooks)return;document.querySelectorAll('.item-distribution-target').forEach(function(el){el.classList.remove('item-distribution-target');delete el.dataset.dropCount;});}
  function end(){gesture=null;if(captured!=null){try{document.body.releasePointerCapture(captured);}catch(_){}captured=null;}clearPreview();render();}
- function refresh(node){if(!hooks)return;var list=[];node=node||document;if(node.matches&&node.matches(selector))list.push(node);if(node.querySelectorAll)list=list.concat(Array.from(node.querySelectorAll(selector)));list.forEach(function(el){el.draggable=false;});render();}
+ function refresh(node){
+  if(!hooks)return;
+  node=node||document;
+  if(node.matches&&node.matches(unpreparedSlot))node.draggable=false;
+  if(node.querySelectorAll)node.querySelectorAll(unpreparedSlot).forEach(function(el){el.draggable=false;});
+  render();
+ }
  function preview(){clearPreview();if(!gesture||gesture.kind!=='distribute')return;ITEM_CURSOR.distribution(S(),gesture.refs,0).forEach(function(p){var el=slotsIn().find(function(node){return JSON.stringify(ref(node))===JSON.stringify(p.ref);});if(el){el.classList.add('item-distribution-target');el.dataset.dropCount=p.total;}});}
  function returnHeld(){if(!hooks||!held())return true;end();var result=ITEM_CURSOR.returnHeld(S());if(result.moved||!result.remaining)hooks.commit(Object.assign({},result,{ok:true,operation:'退回'}),{type:'cursor'});else hooks.save();render();if(result.remaining&&hooks.toast)hooks.toast('库存已满，物品继续保留在鼠标上');return !result.remaining;}
  function command(target){var control=target.closest('button,[role="button"],select[data-item-controls]');return !!(control&&!control.disabled&&control.closest('[data-item-controls]')&&!slot(control));}
@@ -76,7 +92,7 @@
   if(e.button===2){block(e);returnHeld();return true;}
   if(e.target.closest(navigation)){returnHeld();return false;}
   if(e.target.closest('.fx-viewport')){e.preventDefault();e.stopImmediatePropagation();return true;}
-  var popup=document.getElementById('popup');if(popup&&!popup.hidden&&!e.target.closest('#popup,#inventory,#toolbar'))return false;
+  var popup=document.getElementById('popup');if(popup&&!popup.hidden&&!e.target.closest('#popup,#inventory'))return false;
   e.preventDefault();e.stopImmediatePropagation();return true;
  }
  function block(e){e.preventDefault();e.stopImmediatePropagation();}
@@ -92,24 +108,45 @@
   document.addEventListener('mousedown',function(e){if(cancelPlacementGesture(e))return;if(e.button===1)e.preventDefault();},true);
   document.addEventListener('pointerdown',function(e){
    if(cancelPlacementGesture(e))return;
-   if(!held()&&slot(e.target)&&root.FACTORY&&FACTORY.planning&&FACTORY.planning()){FACTORY.cancelPlace(S(),hooks.save);}
+   var el=slot(e.target),r=el&&ref(el);
+   var bagClick=r?.type==='bag'&&e.button===0&&!e.ctrlKey&&!e.altKey&&!e.shiftKey&&!keys.space;
+   var placementSource=!held()&&bagClick&&root.FACTORY?.placementSource?.(S());
+   if(!placementSource&&!held()&&el&&root.FACTORY?.planning?.())FACTORY.cancelPlace(S(),hooks.save);
    var worldMachine=held()&&worldStorage(e);
    if(worldMachine&&(e.button===0||e.button===2)){
-    if(hooks.swallow&&hooks.swallow())return;slotClick=true;block(e);end();point(e);var target={type:'machine',uid:worldMachine.uid,kind:'fin',index:0},moved=ITEM_CURSOR.place(S(),target,e.button);if(moved.ok)notify(moved,{type:'cursor'},target);else failure(moved);return;
+    if(hooks.swallow&&hooks.swallow())return;slotClick=true;block(e);end();point(e);var target={type:'machine',uid:worldMachine.uid,kind:'fin',index:0},moved=ITEM_CURSOR.place(S(),target,e.button,{collect:e.shiftKey&&e.button===2});if(moved.ok)notify(moved,{type:'cursor'},target);else failure(moved);return;
    }
-   slotClick=false;point(e);var multiCircuit=e.target.closest('[data-mb-circuit]');if(multiCircuit&&(e.button===0||e.button===2)){slotClick=true;block(e);MULTIBLOCK_UI.circuitClick(multiCircuit,e,S(),hooks.save);return;}var cir=e.target.closest('[data-cir]');if(cir&&(e.button===0||e.button===2)){slotClick=true;block(e);circuit(cir,e);return;}var el=slot(e.target),r=el&&ref(el);if(!r||!visible(el)||hooks.swallow&&hooks.swallow())return;
+   slotClick=false;point(e);var multiCircuit=e.target.closest('[data-mb-circuit]');if(multiCircuit&&(e.button===0||e.button===2)){slotClick=true;block(e);MULTIBLOCK_UI.circuitClick(multiCircuit,e,S(),hooks.save);return;}var cir=e.target.closest('[data-cir]');if(cir&&(e.button===0||e.button===2)){slotClick=true;block(e);circuit(cir,e);return;}if(!r||!visible(el)||hooks.swallow&&hooks.swallow())return;
    if(e.button===1){if(!held()&&(['bag','chest','lineChest'].includes(r.type)||r.type==='machine'&&root.LINE_STORAGE&&LINE_STORAGE.spec(ENTITIES.get(S(),r.uid)))){block(e);var endpoint=ITEM_TRANSFER.endpoint(S(),r);CORE.organize(endpoint.arr,function(a,b){return hooks.name(a).localeCompare(hooks.name(b),'zh-CN');});hooks.commit({ok:true,moved:0},r);render();}return;}
    if(e.button!==0&&e.button!==2)return;
    var s=item(r),now=performance.now(),previous=lastClick,double=e.button===0&&previous&&previous.button===0&&now-previous.time<300&&previous.id===JSON.stringify(r);lastClick={id:JSON.stringify(r),time:now,button:e.button,sample:s&&GTTransactions.clone(s)||double&&previous.sample};
    if(r.type==='cover'&&!held()&&!e.shiftKey&&e.button===0&&!e.ctrlKey&&!e.altKey&&!keys.space)return;
    slotClick=true;block(e);end();if(e.pointerId!=null){try{document.body.setPointerCapture(e.pointerId);captured=e.pointerId;}catch(_){}}
    var special=ITEM_TRANSFER.endpoint(S(),r);
+   if(e.shiftKey&&e.button===2&&special?.fluid&&FLUID_CONTAINER_ITEMS.cell(held()?.k)){
+    const result=ITEM_CURSOR.place(S(),r,2,{collect:true});if(result.ok)notify(result,{type:'cursor'},r);else failure(result);return;
+   }
    if(special&&special.cursorTransfer){if(held()){var result=ITEM_CURSOR.place(S(),r,e.button,{n:e.button===2||e.ctrlKey?1:ITEM_TRANSFER.count(held())});if(result.ok)notify(result,{type:'cursor'},r);else failure(result);}return;}
    if(e.ctrlKey){quick(r,{n:1,emptyOnly:e.button===2});gesture={kind:'quick',area:area(r),seen:new Set([JSON.stringify(r)]),options:{n:1,emptyOnly:e.button===2}};return;}
    if(e.altKey||keys.space){quick(r,{},e.altKey?'same':'all');return;}
+   if(e.button===0&&special?.leftPickupToBag&&(e.shiftKey||!held())){
+    if(!s)return;
+    const to={type:'bag',group:true};
+    const result=ITEM_TRANSFER.move(S(),r,to,{n:e.shiftKey?CORE.maxStack(s.k):1,swap:false});
+    if(result.ok)notify(result,r);else failure(result);
+    return;
+   }
+   if(e.shiftKey&&e.button===0){
+    const destinations=root.SMELTERY_UI?.shiftFeed(r,S(),s);
+    if(destinations){
+     lastClick=null;
+     const result=ITEM_CURSOR.quick(S(),r,destinations);
+     if(result.ok)notify(result,r);
+     return;
+    }
+   }
    if(e.shiftKey){quick(r,{},double?'same':false,double&&previous.sample);gesture={kind:'quick',area:area(r),seen:new Set([JSON.stringify(r)]),options:{}};return;}
-   if(double&&held()&&!GTTransactions.isInstance(held())&&CORE.maxStack(held().k)>1){notify(ITEM_CURSOR.collect(S(),slotsIn().map(ref)),r);return;}
-    var placementSource=!held()&&r.type==='bag'&&e.button===0&&root.FACTORY&&FACTORY.placementSource&&FACTORY.placementSource(S());
+   if(double&&!special?.leftPickupToBag&&held()&&!GTTransactions.isInstance(held())&&CORE.maxStack(held().k)>1){notify(ITEM_CURSOR.collect(S(),slotsIn().map(ref)),r);return;}
     if(placementSource){movePlacement(placementSource,r,0);return;}
     if(!held()){
      if(e.button===0&&r.type==='bag'&&!s&&root.FACTORY&&FACTORY.planning&&FACTORY.planning()){FACTORY.cancelPlace(S(),hooks.save);return;}
@@ -150,5 +187,5 @@
   window.addEventListener('pagehide',function(){returnHeld();hooks.save();});
   observer=new MutationObserver(function(changes){changes.forEach(function(c){if(c.target.closest&&c.target.closest('.item-cursor'))return;c.addedNodes.forEach(function(n){if(n.nodeType===1&&!n.matches('.item-cursor'))refresh(n);});});});observer.observe(document.body,{childList:true,subtree:true});refresh();
  }
- root.ITEM_DRAG={reportRefunds:reportRefunds,syncCursor:render,quickModifier:function(e){return e.shiftKey||e.ctrlKey||e.altKey||keys.space;},init:init,refresh:refresh,ref:ref,end:end,held:held,returnHeld:returnHeld,beforeOutside:beforeOutside,consumeClick:function(e){if(!slotClick)return false;slotClick=false;block(e);return true;},selector:selector,slots:slotsIn};
+ root.ITEM_DRAG={reportRefunds:reportRefunds,syncCursor:render,quickModifier:function(e){return e.shiftKey||e.ctrlKey||e.altKey||keys.space;},init:init,refresh:refresh,ref:ref,end:end,held:held,returnHeld:returnHeld,beforeOutside:beforeOutside,consumeClick:function(e){if(e.detail===0){slotClick=false;return false;}if(!slotClick)return false;slotClick=false;block(e);return true;},selector:selector,slots:slotsIn};
 })(typeof window!=='undefined'?window:globalThis);

@@ -140,14 +140,15 @@
   row.append(label,slot);host.append(row);
   host._refresh=function(){
    var key=activeImprint(m),mode=MACHINE_MODES.current(m).map===CAL;
-   host.hidden=!mode;
+    host.style.visibility=mode?'':'hidden';
    slot.disabled=!!m.calImprint||!!m.job||!mode;
    if(host._imprint===key)return;
    host._imprint=key;
    var circuit=imprintedCircuit(key);
    var name=circuit&&(GD.items[circuit]||C.item(circuit).name);
    label.textContent=name||'压印电路';
-   slot.dataset.tip=name?'已压印 '+name:'放入压印电路。每台机器只能压印一次。';
+   if(name)slot.dataset.tip='已压印 '+name;
+   else slot.removeAttribute('data-tip');
    slot.setAttribute('aria-label',slot.dataset.tip);
    slot.innerHTML=circuit?iconHtml(circuit,28):'<span>＋</span>';
   };

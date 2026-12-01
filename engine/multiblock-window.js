@@ -9,6 +9,11 @@
 
   function supported(m) {return !!MULTIBLOCKS.shape(m);}
 
+  function bodyLayout(m) {
+    var shape = MULTIBLOCKS.shape(m);
+    return !!(shape && shape.builtin && (shape.builtinFaces || DEFS.of(m.k).perimeterFluidOutput));
+  }
+
   function behaviorOf(m) {
     var d = root.DEFS && DEFS.of(m && m.k);
     return d && root.ENGINE && ENGINE.behaviors ? ENGINE.behaviors[d.behavior] : null;
@@ -35,5 +40,5 @@
     return {width:width,scale:scale,height:height/scale};
   }
 
-  root.MULTIBLOCK_WINDOW = { managed: managed, supported: supported, mount: mount, size: size };
+  root.MULTIBLOCK_WINDOW = { managed: managed, supported: supported, bodyLayout: bodyLayout, mount: mount, size: size };
 })(typeof window !== 'undefined' ? window : globalThis);

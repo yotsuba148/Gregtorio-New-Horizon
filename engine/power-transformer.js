@@ -15,13 +15,14 @@
 
   /* 老存档只有 outFace，第一次遇到变压器时按它补 tfFace，之后只认 tfFace */
   function ensure(m, d) {
-    if (!spec(d)) return null;
+    var tf = spec(d);
+    if (!tf) return null;
     if (m.tfMode !== 'up' && m.tfMode !== 'down') m.tfMode = 'down';
     if (!Number.isInteger(m.tfFace) || m.tfFace < 0 || m.tfFace > 3) {
       /* 老存档里 outFace 是出电面，特殊面取它的对面 */
       m.tfFace = (normalFace(m.outFace, 1) + 2) % 4;
     }
-    return spec(d);
+    return tf;
   }
 
   function faces(m, d) {
@@ -33,14 +34,15 @@
   }
 
   function volts(m, d) {
-    var tf = spec(d) || {};
-    var ratio = tf.ratio || 4;
+    var tf = spec(d);
+    var level = m.tfHalf === true && tf.half || tf.full;
     var down = m.tfMode !== 'up';
     return {
-      inVolt: down ? tf.inVolt : tf.outVolt,
-      outVolt: down ? tf.outVolt : tf.inVolt,
-      inAmps: down ? 1 : ratio,
-      outAmps: down ? ratio : 1
+      inVolt: down ? tf.highVolt : tf.lowVolt,
+      outVolt: down ? tf.lowVolt : tf.highVolt,
+      inAmps: down ? level.highInput : level.lowInput,
+      ratedInAmps: down ? level.high : level.low,
+      outAmps: down ? level.low : level.high
     };
   }
 
@@ -50,6 +52,15 @@
     ensure(m, d);
     m.tfMode = mode;
     return { ok: true, mode: mode };
+  }
+
+  function setHalf(m, d, half) {
+    if (!spec(d)?.half) return { ok: false, code: 'CURRENT_MODE' };
+    if (typeof half !== 'boolean') return { ok: false, code: 'VALUE' };
+    ensure(m, d);
+    if (half) m.tfHalf = true;
+    else delete m.tfHalf;
+    return { ok: true, half: half };
   }
 
   function setFace(m, d, side) {
@@ -71,6 +82,7 @@
     faces: faces,
     volts: volts,
     setMode: setMode,
+    setHalf: setHalf,
     setFace: setFace,
     acceptsCover: acceptsCover,
     isTransformer: function (m, d) { return !!spec(d); }

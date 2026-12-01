@@ -33,7 +33,11 @@
   if(m.location&&m.location.kind==='attached')return false;
   var d=ensure(m);if(!d)return false;var storageChanged=root.MACHINE_STORAGE&&MACHINE_STORAGE.energy(m,d);
   var hook=behaviors[d.behavior];
-  if(hook&&hook.gridTick===false){if(!d.multiblock)m.enabled=true;return !!storageChanged;}
+  if(hook&&hook.gridTick===false){
+   var enabled=m.enabled;
+   if(!d.multiblock)MACHINE_CONTROL.before(m,d);
+   return !!storageChanged||enabled!==m.enabled;
+  }
   if(hook&&hook.gate){var gateReason=hook.gate(m,d,context);if(gateReason){if(gateReason.status)m.status=gateReason.status;return false;}}
   var passive=behaviors[d.behavior];if(passive&&passive.passiveTick)passive.passiveTick(m,Object.assign({},context,{definition:d}));
   var profile=root.STRUCTURES&&STRUCTURES.profile(m);if(profile&&profile.passiveTick)profile.passiveTick(m,context);
@@ -62,8 +66,15 @@
   });
   (S.fx&&S.fx.machines||[]).forEach(function(m){if(m.circuitConfigured==null)m.circuitConfigured=!!(m.circuitItem||m.legacyCircuit||m.circ>0);delete m.legacyCircuit;});
  }
+ function migrateOutletFaces(S){
+  for(var m of S.fx&&S.fx.machines||[]){
+   var kind=m.location&&m.location.kind,d=DEFS.of(m.k);
+   if((kind==='grid'||kind==='packed')&&m.outFace!=null&&d&&!d.multiblock&&!d.requiresStructure&&!DEFS.canSetOutput(d))
+    m.outFace=DEFS.outputFace(d,undefined);
+  }
+ }
  function migrate(S,metadata){SAVE_MIGRATIONS.migrate(S,metadata);}
 
-  root.ENGINE={schema:10,behavior:behavior,batch:batch,generators:generators,boiler:boiler,ensure:ensure,stepMachine:step,check:check,selectRecipe:selectRecipe,attachWorldStep:attach,otherStep:otherStep,world:world,migrate:migrate,migrateFields:migrateFields,behaviors:behaviors,registerBehavior:registerBehavior};
+  root.ENGINE={schema:10,behavior:behavior,batch:batch,generators:generators,boiler:boiler,ensure:ensure,stepMachine:step,check:check,selectRecipe:selectRecipe,attachWorldStep:attach,otherStep:otherStep,world:world,migrate:migrate,migrateFields:migrateFields,migrateOutletFaces:migrateOutletFaces,behaviors:behaviors,registerBehavior:registerBehavior};
  root.BEHAVIOR_REGISTRY.flush(registerBehavior);
 })(typeof window!=='undefined'?window:globalThis);

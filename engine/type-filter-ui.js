@@ -1,4 +1,4 @@
-/* 类型过滤器浮窗：布局与物品过滤器一致——类型选左边，物品缓存右边，下面是选项、电量与覆盖板。 */
+/* 类型过滤器浮窗：类型选择、物品缓存、输出设置与覆盖板。 */
 (function(root){
  'use strict';
  var opened=null;
@@ -6,7 +6,7 @@
  function nameOf(k){return String(GD.items[k]||CONTENT.item(k)?.name||k).replace(/§[0-9a-fk-or]/gi,'');}
  function iconHtml(k,n){return root.iconOrText?iconOrText(k,n||28):'';}
  function slot(ref,item){
-  return '<button class="filter-slot" data-transfer-ref="'+esc(JSON.stringify(ref))+'" data-tip="'+esc(item?nameOf(item.k):'空槽位')+'"'+(item?' data-lookup-key="'+esc(item.k)+'"':'')+'>'+(item?iconHtml(item.k,28)+'<b>'+(item.n>1?item.n:'')+'</b>':'')+'</button>';
+  return '<button class="filter-slot" data-transfer-ref="'+esc(JSON.stringify(ref))+'"'+(item?' data-tip="'+esc(nameOf(item.k))+'" data-lookup-key="'+esc(item.k)+'"':' aria-label="缓存槽"')+'>'+(item?iconHtml(item.k,28)+'<b>'+(item.n>1?item.n:'')+'</b>':'')+'</button>';
  }
  function toggle(action,text,on){return '<button class="btn filter-toggle" data-type-toggle="'+action+'" aria-pressed="'+on+'">'+text+'</button>';}
  function changed(){if(!opened)return;if(opened.save)opened.save();refresh();}
@@ -46,6 +46,7 @@
    if(!button)return;
    var st=TYPE_FILTERS.ensure(m),action=button.dataset.typeToggle;
    if(action==='invert'||action==='autoOutput')st[action]=!st[action];
+   else if(action==='energy')m.emitEnergy=!m.emitEnergy;
    changed();
   };
   refresh();
@@ -65,7 +66,8 @@
   UI_KIT.patch(box.querySelector('.filter-inventory'),m.ins.map(function(item,i){return slot({type:'machine',uid:m.uid,kind:'in',index:i},item);}).join(''));
   UI_KIT.patch(box.querySelector('.filter-options'),
    '<button class="btn filter-toggle" data-type-toggle="invert" aria-pressed="'+s.invert+'">'+(s.invert?'黑名单':'白名单')+'</button>'+
-   toggle('autoOutput','自动输出 '+(s.autoOutput?'开':'关'),s.autoOutput));
+   toggle('autoOutput','自动输出 '+(s.autoOutput?'开':'关'),s.autoOutput)+
+   toggle('energy','电力输出：'+(m.emitEnergy?'开':'关'),m.emitEnergy));
   MACHINE_IO.mount(box.querySelector('.filter-covers'),m,opened.S,opened.save);
  }
 

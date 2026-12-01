@@ -34,14 +34,19 @@
   });
   document.getElementById('world-actions-close').addEventListener('click',()=>{
    const previous=buttons.get(selection);
-   selection=null;
-   updateSelection();
+   clearSelection();
    selectionCallback?.();
    previous?.focus({preventScroll:true});
   });
  }
  function updateSelection(){
   for(const [id,button] of buttons)button.setAttribute('aria-pressed',String(id===selection));
+ }
+ function clearSelection(){
+  pendingSelection=null;
+  if(selection===null)return;
+  selection=null;
+  updateSelection();
  }
  function selectRegion(dim,id){
   if(!layout[dim]?.some(region=>region.id===id))return false;
@@ -168,7 +173,7 @@
   ensureStageEvents(map);
   if(dimension!==S.ui.dim){
    dimension=S.ui.dim;
-   selection=regions[0].id;
+   selection=null;
    map.dataset.mapDimension=dimension;
    const config=art[dimension];
    map.style.setProperty('--world-map-ratio',config.width/config.height);
@@ -185,5 +190,5 @@
   if(actionPanel().hidden!== (selection===null))actionPanel().hidden=selection===null;
   return {region:regions.find(region=>region.id===selection)};
  }
- root.WORLD_MAP_UI={render,refreshArt,selectRegion};
+ root.WORLD_MAP_UI={render,refreshArt,selectRegion,clearSelection};
 })(globalThis);

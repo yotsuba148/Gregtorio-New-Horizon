@@ -1,6 +1,6 @@
 (function(root){
  'use strict';
- var id='idle:ender_cargo',key=id+'@0',name='末影跃迁货箱',slots=10,capacity=32000;
+ var id='idle:ender_cargo',key=id+'@0',name='末影跃迁货箱',slots=10,capacity=1000000000;
  var C=CONTENT,P=TRANSPORT_PORTS;
  C.registerItem({id:id,k:key,base:key,meta:0,name:name,maxStack:64});
  GD.catalog.push(key);

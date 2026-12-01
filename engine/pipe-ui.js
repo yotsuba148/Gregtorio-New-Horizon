@@ -1,5 +1,6 @@
 (function(root){
  'use strict';
+ ENGINE.networks.enableItemPipeSamples();
  var current=null,names=['上','右','下','左'],labels={item:'物品管道',fluid:'流体管道',wire:'电缆'};
  function esc(value){return String(value).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
  function name(k,kind){return kind==='fluid'?FLUID_PRESENTATION.name(k):GD.items[k]||CONTENT.item(k)&&CONTENT.item(k).name||k;}
@@ -18,7 +19,7 @@
    if(q){if(kind==='item')Object.keys(CONTENT.items).some(function(k){var i=CONTENT.item(k);if(i.meta!==32767&&CONTENT.canonicalKey(k)===k&&CONTENT_SCOPE.allowed(k)&&SEARCH_TEXT.matches(SEARCH_TEXT.index(name(k,kind),null,k),q))push(k);return keys.length>=20;});
     else if(kind==='fluid')CONTENT.fluids.some(function(v){if(SEARCH_TEXT.matches(SEARCH_TEXT.index(name(v.id,kind),null,v.id),q))push(v.id);return keys.length>=20;});
    }else COMMANDS.owned(S).forEach(function(v){if(kind==='item')push(v.k);else GD.containerRegistry.forEach(function(c){if(c.filled===v.k)push(c.fluid);});});
-   UI_KIT.patch(host.querySelector('[data-pipe-candidates]'),keys.slice(0,20).map(function(k){return'<button class="btn" data-pipe-add="'+esc(k)+'">'+esc(name(k,kind))+'</button>';}).join('')||'<span class="dim">'+(q?'没有匹配的物品／流体':'输入名称搜索')+'</span>');
+   UI_KIT.patch(host.querySelector('[data-pipe-candidates]'),keys.slice(0,20).map(function(k){return'<button class="btn" data-pipe-add="'+esc(k)+'">'+esc(name(k,kind))+'</button>';}).join('')||(q?'<span class="dim">没有匹配的物品／流体</span>':''));
   }
   function update(){var p=pipe();if(!p||!host.isConnected)return;if(typeof p!=='object')p=f[kind][cell]={};var spec=ENGINE.networks.def(p,kind),cover=PIPE_COVERS.at(p,side),wire=kind==='wire';fit(host,S);var heading=host.closest('.pipe-window')?.querySelector('header h3');if(heading)heading.textContent=(wire?(spec.insulated?'电缆设置':'导线设置'):labels[kind]+'设置');
    host.querySelectorAll('[data-pipe-kind]').forEach(function(n){n.setAttribute('aria-pressed',String(n.dataset.pipeKind===kind));});
@@ -46,6 +47,47 @@
   host.addEventListener('change',function(e){var p=pipe(),n=e.target;if(n.matches('[data-pipe-filter-mode]'))changed(COMMANDS.setPipeFilter(S,kind,cell,p.filter||[],n.value));else if(n.matches('[data-pipe-opposite]'))changed(PIPE_COVERS.configure(p,side,{allowOpposite:n.checked}));else if(n.matches('[data-pipe-input]'))changed(PIPE_COVERS.setInput(p,side,n.checked));else if(n.dataset.pipePlate){var v={};v[n.dataset.pipePlate]=n.checked;changed(PIPE_COVERS.configure(p,side,v));}});
   host.querySelector('[data-pipe-search]').addEventListener('input',candidates);current={host:host,update:update};update();
  }
- root.PIPE_UI={mount:mount,refresh:function(){if(current&&current.host.isConnected)current.update();else current=null;}};
+ function inspect(parent,board,canShow,itemName){
+  var box,timer=0,target=null,anchor,previous='';
+
+  function clear(){
+   if(!target)return;
+   clearTimeout(timer);timer=0;target=null;previous='';if(box)box.hidden=true;
+  }
+  function refresh(){
+   if(!canShow()||document.hidden){clear();return;}
+   var item=board.item[target],fluid=board.fluid[target];
+   if(!item&&!fluid){clear();return;}
+   var sample=item&&ENGINE.networks.itemPipeSample(item);
+   var lines=[];
+   if(item)lines.push(itemName(item.pipeKey),sample?'最近通过：'+itemName(sample.key)+' ×'+sample.moved:'暂无通过记录');
+   if(fluid){
+    lines.push(itemName(fluid.pipeKey));
+    var tanks=fluid.tanks||[fluid],empty=true;
+    for(var i=0;i<tanks.length;i++){
+     var t=tanks[i];if(!t||!t.f||!(t.mb>0))continue;
+     empty=false;lines.push(name(t.f,'fluid')+' '+t.mb.toLocaleString()+' mB');
+    }
+    if(empty)lines.push('空管道');
+   }
+   var label=lines.join('\n');
+   if(label!==previous){
+    if(!box){box=document.createElement('div');box.className='tip fx-pipe-tooltip';box.setAttribute('role','tooltip');parent.appendChild(box);}
+    previous=box.textContent=label;box.hidden=false;
+    var z=uiZoom(),vw=window.innerWidth/z,vh=window.innerHeight/z;
+    var x=anchor.clientX/z,y=anchor.clientY/z,w=box.offsetWidth,h=box.offsetHeight;
+    box.style.left=Math.max(4,x+w+16<=vw?x+12:x-w-12)+'px';
+    box.style.top=Math.max(4,Math.min(y-h/2,vh-h-4))+'px';
+   }
+   timer=setTimeout(refresh,250);
+  }
+  function track(cell,point){
+   if(cell===target)return;
+   clear();if(!cell||(!board.item[cell]&&!board.fluid[cell])||!canShow())return;
+   target=cell;anchor=point;timer=setTimeout(refresh,180);
+  }
+  return{track:track,clear:clear};
+ }
+ root.PIPE_UI={mount:mount,inspect:inspect,refresh:function(){if(current&&current.host.isConnected)current.update();else current=null;}};
  if(root.addEventListener)root.addEventListener('resize',function(){root.PIPE_UI.refresh();});
 })(typeof window!=='undefined'?window:globalThis);

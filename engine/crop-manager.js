@@ -75,14 +75,20 @@
   RESOURCE_UI.registerPanel('crop_manager',function(host,m,S,save){
     const fields=document.createElement('select'),bind=document.createElement('button'),actions=document.createElement('div');
     fields.setAttribute('aria-label','管理的田地');
+    actions.className='io-toggles io-standard';
+    actions.dataset.cropManagerActions='';
     bind.type='button';bind.className='btn';bind.dataset.cropManagerBind='';host.append(fields,bind,actions);
     let selected=FARM_FIELDS.managedBy(S,m.uid)?.id||FARM_FIELDS.active(S).id,fieldOptions='';
-    const modes=opts.map(([field,label])=>{
-      const node=document.createElement('label'),toggle=document.createElement('input');
-      toggle.type='checkbox';toggle.checked=m.cropManager?.[field]!==false;
-      toggle.onchange=function(){(m.cropManager||(m.cropManager={}))[field]=toggle.checked;save?.();};
-      node.append(toggle,label);actions.append(node);
-      return toggle;
+    actions.innerHTML=opts.map(([field,label])=>UI_KIT.toggle(label,m.cropManager?.[field]!==false)).join('');
+    const modes=Array.from(actions.children);
+    modes.forEach((button,i)=>{
+      const [field]=opts[i];
+      button.onclick=function(){
+        const on=m.cropManager?.[field]===false;
+        (m.cropManager||(m.cropManager={}))[field]=on;
+        button.setAttribute('aria-checked',String(on));
+        save?.();
+      };
     });
     function update(){
       const allowed=local(S,m);

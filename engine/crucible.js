@@ -24,7 +24,7 @@
  function check(m,r,world,options){if(!canBoil(m))return{ok:false,code:'CRUCIBLE_HEAT',text:fluid(m,'water')?'等待水沸腾（需151热度）':'坩埚需要水'};var effective=Object.assign({},r,{fin:[{f:'water',mb:Math.min(50,fluid(m,'water'))}]});return ENGINE.batch.check(m,effective,world,options);}
  function dissolve(m){if(!canBoil(m)){m.status={code:'CRUCIBLE_HEAT',text:'分解需要沸水；供水并在另一槽装入1000mB岩浆'};return false;}
   var source=m.ins.find(function(s){return s&&!s.entityUid&&tags(s.k);});if(!source){m.status={code:'ITEM_INPUT',text:'等待可分解为要素的原料'};return false;}
-  var a=tags(source.k),pools=TX.clone(m.resourceBuffers),plan=TX.planIngredients(m.ins,[{k:source.k,n:1}],function(r,s){return !s.entityUid&&r.k===s.k;});if(!plan)return false;
+  var a=tags(source.k),pools=TX.clone(m.resourceBuffers),plan=TX.planIngredients(m.ins,[{k:source.k,n:1}],function(r,s){return !s.entityUid&&r.k===s.k;},true);if(!plan)return false;
   for(var id of Object.keys(a)){var p=pools[prefix+id];if(p.amount+a[id]>p.capacity){m.status={code:'RESOURCE_FULL',text:'要素缓冲已满'};return false;}p.amount+=a[id];}
   m.ins=plan.remaining;M.commitResources(m,pools);m.crucibleClock=-150;m.dissolvedItems=(m.dissolvedItems||0)+1;m.status={code:'DISSOLVING',text:'分解原料，加入对应要素'};return true;
  }

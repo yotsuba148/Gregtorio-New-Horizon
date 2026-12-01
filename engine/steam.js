@@ -69,7 +69,7 @@
     var outputs=ashKey&&(isBlock||m.randomState%bound===0)?[{k:ashKey,n:1}]:[];
     var c=this.content,out=root.GTTransactions.planOutput(m.outs,outputs,d.slots.out,function(k){return c.maxStack(k);});
     if(!out){m.status={code:'ITEM_OUTPUT',text:'灰烬输出已满'};return false;}
-    s.n--;if(s.n<=0)m.ins.splice(i,1);m.heatFuel=Math.floor(fuel.ticks/10);m.outs=out;break;
+    s.n--;if(s.n<=0)m.ins[i]=null;m.heatFuel=Math.floor(fuel.ticks/10);m.outs=out;break;
    }
   }
   if(tick%(root.GAME_TIME?GAME_TIME.real(state,12):12)===0&&m.heatFuel>0&&m.temperature<p.maxTemperature){m.heatFuel-=p.heatConsumption;m.temperature=root.GAME_TIME?GAME_TIME.advance(state,m.temperature,p.maxTemperature,1):m.temperature+1;}

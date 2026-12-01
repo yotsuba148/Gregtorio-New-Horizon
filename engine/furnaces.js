@@ -10,7 +10,8 @@
   f.burnTicks=Math.floor(f.burnTicks);f.progressTicks=Math.min(200,Math.floor(f.progressTicks));f.furnaceSchema=1;
   f.burn=f.burnTicks/20;f.prog=f.progressTicks/20;return f;
  }
- function state(f){ensure(f);var r=f.input&&find(f.input.k),cap=f.hop?3456:64,can=!!r&&f.input.n>0&&(!f.out||f.out.k===r.out)&&(!f.out||f.out.n+(r.n||1)<=cap),burning=f.burnTicks>0;
+ function capacity(f){return f.hop?3456:64;}
+ function state(f){ensure(f);var r=f.input&&find(f.input.k),cap=capacity(f),can=!!r&&f.input.n>0&&(!f.out||f.out.k===r.out)&&(!f.out||f.out.n+(r.n||1)<=cap),burning=f.burnTicks>0;
   return{recipe:r,can:can,burning:burning,progress:can&&burning?Math.min(1,f.progressTicks/200):0};
  }
  function tick(f,S){
@@ -20,7 +21,33 @@
   if(f.burnTicks>0)f.burnTicks--;
   f.burn=f.burnTicks/20;f.prog=f.progressTicks/20;
  }
- root.FURNACES={tick:tick,ensure:ensure,state:state,fuelTicks:fuelTicks,fuelSlotLimit:fuelSlotLimit,recipes:recipes,find:find};
+ function installHopper(S,i,key){
+  var f=S.furs[i];
+  if(!f||f.hop)return{ok:false,code:'SLOT'};
+  var result=COMMANDS.exchange(S,[{k:key,n:1}],[]);
+  if(result.ok)f.hop=true;
+  return result;
+ }
+ function storeInChests(S,f){
+  var output=[f.out],source=CORE.slotBox(output),stored=0;
+  for(var chest of S.chests||[]){
+   if(!output[0])break;
+   stored+=CORE.transferSlot({from:source,index:0,to:CORE.slotBox(chest.slots)}).moved;
+  }
+  f.out=output[0];
+  return stored;
+ }
+ var storeWorldOutput=storeInChests,blockedWorldOutputs=new WeakSet();
+ function setWorldOutput(store){storeWorldOutput=store;}
+ function tickWorld(f,S,retryOutput){
+  var previous=f.out&&f.out.n;
+  tick(f,S);
+  if(!f.hop||!f.out||!retryOutput&&(previous===f.out.n||blockedWorldOutputs.has(f)))return false;
+  var stored=storeWorldOutput(S,f);
+  if(f.out)blockedWorldOutputs.add(f);else blockedWorldOutputs.delete(f);
+  return stored>0;
+ }
+ root.FURNACES={tick:tick,tickWorld:tickWorld,installHopper:installHopper,capacity:capacity,setWorldOutput:setWorldOutput,ensure:ensure,state:state,fuelTicks:fuelTicks,fuelSlotLimit:fuelSlotLimit,recipes:recipes,find:find};
 })(typeof window!=='undefined'?window:globalThis);
 
 STATE_SCHEMA.register("furnaces",["furs"]);

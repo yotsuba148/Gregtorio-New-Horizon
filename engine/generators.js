@@ -28,7 +28,10 @@
  };
  Generators.prototype.tick=function(m,tick){
   var def=this.definitions.of(m.k);if(!def||!def.generator)return false;
-  if(!def.multiblock)m.enabled=true;else if(m.enabled===false)return false;
+  if(!def.multiblock){
+   if(root.MACHINE_CONTROL?.smallOff(m,def))return false;
+   m.enabled=true;
+  }else if(m.enabled===false)return false;
   var cap=def.energyCapacity,idx=this.fuels(def),made=0,blocked=null,changed=false;
   var state=root.ENGINE&&root.ENGINE.state;
   var input=m.ins[0],pair=input&&!input.entityUid&&idx.containers[this.content.canonicalKey(input.k)];

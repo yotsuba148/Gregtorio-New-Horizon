@@ -19,7 +19,7 @@
    e.get=function(){return arr[index]||null;};e.set=function(v){arr[index]=v;};e.index=index;return e;
   }
   if(r.type==='workbench'){arr=MANUAL_WORKBENCH.ensure(S).slots;if(!Number.isInteger(index)||index<0||index>=arr.length)return null;e.arr=arr;e.index=index;e.get=function(){return arr[index]||null;};e.set=function(v){arr[index]=v;};e.accepts=function(s){return !s.entityUid&&MANUAL_WORKBENCH.enabled(S,index);};return e;}
-  if(r.type==='tool'){if(!S.tools)S.tools={};e.get=function(){return S.tools[r.slot]||null;};e.set=function(v){if(v)S.tools[r.slot]=v;else delete S.tools[r.slot];};e.accepts=function(s){return !s.entityUid&&CRAFT_TOOLS.type(s.k)===r.slot;};e.cap=function(){return 1;};return e;}
+  if(r.type==='tool'){if(!S.tools)S.tools={};e.get=function(){return S.tools[r.slot]||null;};e.set=function(v){if(v)S.tools[r.slot]=v;else delete S.tools[r.slot];};e.accepts=function(s){return !s.entityUid&&PLAYER_TOOLS.slotType(s.k)===r.slot;};e.cap=function(){return 1;};return e;}
   if(r.type==='furnace'){
    var machine=r.uid&&ENTITIES.get(S,r.uid),f=r.uid?machine&&machine.k===GRID_FURNACE.key&&ENTITIES.active(machine)&&GRID_FURNACE.state(machine):S.furs&&S.furs[r.furnace],field={in:'input',fuel:'fuel',out:'out'}[r.kind];if(!f||!field)return null;
    e.get=function(){return f[field]||null;};e.set=function(v){var old=f[field];f[field]=v;if(field==='input'&&(!v||old&&old.k!==v.k)){f.progressTicks=0;f.prog=0;}};
@@ -43,6 +43,16 @@
    if(!root.MULTIBLOCKS||!MULTIBLOCKS.live(m))return null;
    e.get=function(){var p=MULTIBLOCKS.at(m,r.face);return p?{k:p.k,n:1}:null;};e.snapshot=function(){return TX.clone(MULTIBLOCKS.at(m,r.face));};e.restoreConfiguration=function(c){var p=MULTIBLOCKS.at(m,r.face);if(p&&c&&p.k===c.k){['circ','circuitConfigured','lockedFluid','eu','flow','amps'].forEach(function(k){if(c[k]!=null)p[k]=c[k];});}};
    e.lockCode='CONTENTS';e.locked=function(){var p=MULTIBLOCKS.at(m,r.face),held=S.itemCursor&&S.itemCursor.stack;return !!p&&!!held&&MULTIBLOCKS.hasContents(p)&&!MULTIBLOCKS.canSetPort(m,r.face,held.k,S);};e.accepts=function(s){var repair=MULTIBLOCKS.casingRepair(m,r.face,S);return !s.entityUid&&(repair&&repair.k===C.canonicalKey(s.k)||MULTIBLOCKS.canSetPort(m,r.face,s.k,S));};e.cap=function(){return 1;};e.set=function(v){if(v&&!MULTIBLOCKS.spec(v.k)){if(!MULTIBLOCKS.restoreCasing(S,m,r.face,v.k))throw Error('Invalid structure casing repair');}else{var receipt={};if(!MULTIBLOCKS.setPort(S,m,r.face,v&&v.k,receipt))throw Error('Invalid structure port transfer');return receipt;}};return e;
+  }
+  if(r.type==='portCover'){
+   var hatch=MULTIBLOCKS.byUid(m,r.portUid),hatchSpec=hatch&&MULTIBLOCKS.spec(hatch.k);
+   if(!MACHINE_COVERS.portOptions(hatchSpec).length)return null;
+   e.get=function(){return hatch.coverKey?{k:hatch.coverKey,n:1}:null;};
+   e.accepts=function(s){return !TX.isInstance(s)&&!!MACHINE_COVERS.portCover(hatchSpec,s.k);};
+   e.canRestore=e.accepts;
+   e.cap=function(){return 1;};
+   e.set=function(v){if(v)hatch.coverKey=C.canonicalKey(v.k);else delete hatch.coverKey;};
+   return e;
   }
   if(r.type==='structureMaterial'){
    if(!root.MULTIBLOCKS||!MULTIBLOCKS.live(m))return null;var need=MULTIBLOCKS.required(m);if(!need||!need.fixed.some(function(p){return p.k===r.key;}))return null;
@@ -91,7 +101,7 @@
   var n=Math.min(count(s),available);if(n<1)return{ok:false,code:collect?'FLUID_AMOUNT':'TANK'};return{ok:true,pair:pair,n:n,collect:collect,handler:h,operation:operation};
  }
  function fluidMove(S,a,b,commit,limit,options){
-  var dynamic=root.FLUID_CONTAINER_ITEMS&&FLUID_CONTAINER_ITEMS.manual(S,a,b,commit,limit);if(dynamic)return dynamic;
+  var dynamic=root.FLUID_CONTAINER_ITEMS&&FLUID_CONTAINER_ITEMS.manual(S,a,b,commit,limit,options);if(dynamic)return dynamic;
   var p=fluidPlan(S,a,b,options);if(!p.ok)return p;p.n=Math.min(p.n,limit);
   var source=a.get(),storages=ENTITIES.storage(S),box=storages.indexOf(a.arr),chosen;
   for(var n=p.n;n>=1&&!chosen;n--){
@@ -111,6 +121,11 @@
   options=options||{};var commit=options.commit!==false,a=endpoint(S,from),b=endpoint(S,to),s=a&&a.get&&a.get();if(!a||!b||!s||count(s)<1)return{ok:false,code:'EMPTY'};if(options.identity&&identity(s)!==options.identity)return{ok:false,code:'SOURCE_CHANGED'};if(a.id===b.id||a.arr&&a.arr===b.arr&&b.group)return{ok:false,code:'SAME'};var locked=a.locked()?a:b.locked()?b:null;if(locked)return{ok:false,code:locked.lockCode||'RUNNING'};
   var limit=options.n==null?count(s):options.n;if(!Number.isSafeInteger(limit)||limit<1)return{ok:false,code:'QUANTITY'};limit=Math.min(limit,count(s));
   if(a.transferOut)return a.transferOut(b,limit,commit,options);
+  if(to.type==='structurePort'&&!MULTIBLOCKS.spec(s.k)&&!TX.isInstance(s)){
+   var repair=MULTIBLOCKS.casingRepair(b.machine,to.face,S),key=C.canonicalKey(s.k);
+   var upgrade=repair&&repair.k===key&&STRUCTURE_UPGRADES.materialGroup(b.machine,key);
+   if(upgrade)return STRUCTURE_UPGRADES.endpoint(S,b.machine,upgrade.field,key).transfer(a,1,commit);
+  }
   if(b.transfer)return b.transfer(a,limit,commit);
   if(b.fluid)return fluidMove(S,a,b,commit,limit,options);
   var restore=options.restore&&from.type==='cursor'&&S.itemCursor&&S.itemCursor.sourceIdentity===identity(s)&&JSON.stringify(S.itemCursor.origin)===JSON.stringify(to)&&(!b.canRestore||b.canRestore(s));
