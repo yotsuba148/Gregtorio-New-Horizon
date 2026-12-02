@@ -181,7 +181,7 @@
     return changed;
   }
   ENGINE.registerBehavior('crop_industrial_farm',{
-    batchProcessing:true,acceptsItem:(m,k)=>!!CROP_SEEDS.fromItem(k)||FARMING.bottomKeys.has(k)||Object.hasOwn(equipment.biomeByKey,k),tick:grow
+    batchProcessing:true,acceptsItem:(m,k)=>!!CROP_SEEDS.fromItem(k)||!!(root.SOIL_TAXONOMY&&SOIL_TAXONOMY.bottomCategoriesOf(k).size)||Object.hasOwn(equipment.biomeByKey,k),tick:grow
   });
   RESOURCE_UI.registerPanel('crop_industrial_farm',function (host,m) {
     const info=document.createElement('span');
@@ -199,14 +199,15 @@
     const label=document.createElement('label'), select=document.createElement('select');
     label.className='crop-bottom-setting';
     select.dataset.cropBottom='';
-    const options=Array.from(FARMING.bottomKeys,k=>new Option(GD.items[k]||k,k));
+    const taxonomy=root.SOIL_TAXONOMY;
+    const options=taxonomy?taxonomy.BOTTOM_ORDER.map(id=>new Option(taxonomy.bottomInfo(id).name,id)):Array.from(FARMING.bottomKeys,k=>new Option(GD.items[k]||k,k));
     options.sort((a,b)=>a.text.localeCompare(b.text,'zh-CN'));
     select.append(new Option('无',''),...options);
-    select.value=m.cropBottom||'';
+    select.value=(taxonomy&&taxonomy.bottomCategoryOf(m.cropBottom))||m.cropBottom||'';
     select.onchange=function(){
       const key=select.value;
-      if (key&&!FARMING.bottomKeys.has(key)) return;
-      m.cropBottom=key;
+      if (key&&taxonomy&&!taxonomy.bottomInfo(key)) return;
+      m.cropBottom=key&&taxonomy?taxonomy.bottomRep(key):key;
       save?.();
     };
     label.append('底土',select);

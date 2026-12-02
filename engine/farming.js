@@ -4,6 +4,7 @@
   const limit = FARM_FIELDS.cells.length;
   const revisions = new WeakMap();
   const growth = CROP_GROWTH;
+  const taxonomy = root.SOIL_TAXONOMY;
   const soilKeys = new Set(Object.values(growth.soils).flat());
   const bottomKeys = new Set(Object.values(growth.crops).flatMap(crop=>crop.bottom?.flat()||[]));
   const preparation = {
@@ -24,8 +25,8 @@
   function changed(farm) {
     revisions.set(farm,(revisions.get(farm)||0)+1);
   }
-  function newPlot(soil=null,bottom=null) {
-    return {rack:0,soil,bottom,seed:null,points:0,water:0,fertilizer:0};
+  function newPlot(soil=null,bottom=null,tilled=false) {
+    return {rack:0,soil,bottom,tilled,seed:null,points:0,water:0,fertilizer:0};
   }
   function randomFrom(farm) {
     let value=farm.random;
@@ -37,9 +38,9 @@
       commit:function () { farm.random=value; }
     };
   }
-  function place(S,pos,layer,key,source) {
+  function place(S,pos,layer,key,source,options) {
     if (!Number.isInteger(pos)||pos<0||pos>=limit) return {ok:false,code:'PLOT'};
-    const farm=ensure(S), plot=farm.plots[pos]||newPlot();
+    const farm=(options&&options.farm)||ensure(S), plot=farm.plots[pos]||newPlot();
     key=CONTENT.canonicalKey(key);
     if (layer==='soil'||layer==='bottom') {
       const allowed=layer==='soil'?soilKeys:bottomKeys;
@@ -57,7 +58,7 @@
     const result=COMMANDS.exchange(S,consume,refund,{source,requireOutputSpace:true});
     if (result.ok) {
       const count=plot.rack+(key?1:-1);
-      const next=plot.rack&&count?plot:newPlot(plot.soil,plot.bottom);
+      const next=plot.rack&&count?plot:newPlot(plot.soil,plot.bottom,plot.tilled);
       next.rack=count;
       farm.plots[pos]=count||next.soil||next.bottom?next:null;
       changed(farm);
@@ -72,9 +73,10 @@
     if (p?.weeds) return {ok:false,code:'PLANT_WEEDS'};
     if (p?.seed) return {ok:false,code:'PLANT_OCCUPIED'};
     if (p?.rack!==1) return {ok:false,code:'PLANT_RACK'};
-    const soil=growth.soilFits(seed,p.soil)?null:growth.soils[crop.soil];
+    const fitsSoil=growth.soilFitsPlot(seed,p);
+    const soil=fitsSoil?null:(crop.soil==='farmland'?null:growth.soils[crop.soil]);
     const bottom=growth.bottomFits(crop.bottom,p.bottom)?null:crop.bottom;
-    if (soil||bottom) return {ok:false,code:'SOIL',soil,bottom};
+    if (!fitsSoil||bottom) return {ok:false,code:'SOIL',soil,bottom,needsTilled:crop.soil==='farmland'&&!fitsSoil};
     const result=COMMANDS.exchange(S,[{k:key,n:1}],[],{source});
     if (result.ok) {
       p.seed=seed;
@@ -154,6 +156,159 @@
   function water(S,pos) {
     return tend(S,pos,'water',{useEquippedCan:true});
   }
+
+  function hasHoe(S) {
+    const held=S.itemCursor&&S.itemCursor.stack;
+    return !!PLAYER_TOOLS.equipped(S,['hoe']) || (held&&CRAFT_TOOLS.type(held.k)==='hoe') || Object.values(S.tools||{}).some(stack=>stack&&CRAFT_TOOLS.type(stack.k)==='hoe') || (S.inv||[]).some(stack=>stack&&!stack.entityUid&&CRAFT_TOOLS.type(stack.k)==='hoe');
+  }
+  function setLayerCategory(S,pos,layer,id,options={}) {
+    if (!Number.isInteger(pos)||pos<0||pos>=limit) return {ok:false,code:'PLOT'};
+    if (layer!=='soil'&&layer!=='bottom') return {ok:false,code:'PLOT'};
+    const info=layer==='soil'?taxonomy.soilInfo(id):taxonomy.bottomInfo(id);
+    if (!info) return {ok:false,code:'SOIL'};
+    if (options.check!==false&&!(layer==='soil'?taxonomy.ownsSoil(S,id):taxonomy.ownsBottom(S,id))) return {ok:false,code:'MATERIAL'};
+    const farm=options.farm||ensure(S),plot=farm.plots[pos]||newPlot(),rep=info.rep;
+    if (layer==='soil') {
+      const same=taxonomy.soilCategoriesOf(plot.soil).has(id);
+      const candidate=Object.assign({},plot,{soil:rep,tilled:same?!!plot.tilled:false});
+      if (plot.seed&&!growth.soilFitsPlot(plot.seed,candidate)) return {ok:false,code:'SOIL'};
+      if (plot.soil===rep&&same) return {ok:true};
+      plot.soil=rep;
+      plot.tilled=candidate.tilled;
+    } else {
+      const crop=plot.seed&&growth.crops[plot.seed.species];
+      if (crop&&!growth.bottomFits(crop.bottom,rep)) return {ok:false,code:'SOIL'};
+      if (plot.bottom===rep) return {ok:true};
+      plot.bottom=rep;
+    }
+    farm.plots[pos]=plot.rack||plot.soil||plot.bottom?plot:null;
+    changed(farm);
+    return {ok:true};
+  }
+  function till(S,pos,options={}) {
+    const farm=options.farm||ensure(S),plot=farm.plots[pos];
+    if (!plot||!(taxonomy.soilCategoriesOf(plot.soil).has('dirtGrass'))) return {ok:false,code:'SOIL'};
+    if (!hasHoe(S)) return {ok:false,code:'HOE'};
+    if (!plot.tilled) {
+      plot.tilled=true;
+      changed(farm);
+    }
+    return {ok:true};
+  }
+  function tillField(S,fieldId) {
+    const farm=FARM_FIELDS.get(S,fieldId);
+    if (!farm) return {ok:false,code:'PLOT'};
+    if (!hasHoe(S)) return {ok:false,code:'HOE'};
+    let applied=0,skipped=0;
+    farm.plots.forEach((plot,pos)=>{
+      if (!plot||!taxonomy.soilCategoriesOf(plot.soil).has('dirtGrass')) { skipped++; return; }
+      if (!plot.tilled) { plot.tilled=true; applied++; }
+    });
+    if (applied) changed(farm);
+    return {ok:true,applied,skipped};
+  }
+  function fillLayer(S,fieldId,layer,id,options={}) {
+    const farm=FARM_FIELDS.get(S,fieldId);
+    if (!farm) return {ok:false,code:'PLOT'};
+    if (layer!=='soil'&&layer!=='bottom') return {ok:false,code:'PLOT'};
+    const info=layer==='soil'?taxonomy.soilInfo(id):taxonomy.bottomInfo(id);
+    if (!info) return {ok:false,code:'SOIL'};
+    if (!(layer==='soil'?taxonomy.ownsSoil(S,id):taxonomy.ownsBottom(S,id))) return {ok:false,code:'MATERIAL'};
+    let applied=0,skipped=0;
+    farm.plots.forEach((plot,pos)=>{
+      const p=plot||newPlot();
+      if (layer==='soil') {
+        const same=taxonomy.soilCategoriesOf(p.soil).has(id);
+        const candidate=Object.assign({},p,{soil:info.rep,tilled:same?!!p.tilled:false});
+        if (p.seed&&!growth.soilFitsPlot(p.seed,candidate)) { skipped++; return; }
+        if (p.soil===info.rep&&same) return;
+        p.soil=info.rep;
+        p.tilled=candidate.tilled;
+      } else {
+        const crop=p.seed&&growth.crops[p.seed.species];
+        if (crop&&!growth.bottomFits(crop.bottom,info.rep)) { skipped++; return; }
+        if (p.bottom===info.rep) return;
+        p.bottom=info.rep;
+      }
+      farm.plots[pos]=p.rack||p.soil||p.bottom?p:null;
+      applied++;
+    });
+    if (applied) changed(farm);
+    return {ok:true,applied,skipped};
+  }
+  function fillStoneAuto(S,fieldId) {
+    const farm=FARM_FIELDS.get(S,fieldId);
+    if (!farm) return {ok:false,code:'PLOT'};
+    if (!taxonomy.ownsBottom(S,'stone')) return {ok:false,code:'MATERIAL'};
+    let applied=0,skipped=0;
+    farm.plots.forEach((plot,pos)=>{
+      const crop=plot&&plot.seed&&growth.crops[plot.seed.species];
+      if (!crop||!crop.bottom||!crop.bottom.length) { skipped++; return; }
+      const id=taxonomy.bottomChoicesForCrop(crop)[0];
+      if (!id||!taxonomy.STONE_IDS.has(id)) { skipped++; return; }
+      const rep=taxonomy.bottomRep(id);
+      if (plot.bottom===rep) return;
+      plot.bottom=rep;
+      applied++;
+    });
+    if (applied) changed(farm);
+    return {ok:true,applied,skipped};
+  }
+  function harvestField(S,fieldId) {
+    const farm=FARM_FIELDS.get(S,fieldId);
+    if (!farm) return {ok:false,code:'PLOT'};
+    const spade=hasAccessory(S,'spade');
+    let harvested=0,skipped=0,produced=[];
+    farm.plots.forEach((p,pos)=>{
+      if (!canHarvest(p)) { if (p&&p.seed) skipped++; return; }
+      const result=harvestTo(S,pos,items=>COMMANDS.exchange(S,[],items,{drops:true}),{farm,spade});
+      if (result.ok) { harvested++; produced.push(...(result.produced||[])); } else skipped++;
+    });
+    return {ok:true,harvested,skipped,produced};
+  }
+  function analyzeField(S,fieldId) {
+    const farm=FARM_FIELDS.get(S,fieldId);
+    if (!farm) return {ok:false,code:'PLOT'};
+    if (!hasAccessory(S,'plantLens')) return {ok:false,code:'LENS'};
+    let analyzed=0;
+    farm.plots.forEach(p=>{
+      if (p&&p.seed&&!p.seed.scanned) { p.seed.scanned=true; analyzed++; }
+    });
+    if (analyzed) changed(farm);
+    return {ok:true,analyzed};
+  }
+  function uprootField(S,fieldId) {
+    const farm=FARM_FIELDS.get(S,fieldId);
+    if (!farm) return {ok:false,code:'PLOT'};
+    let removed=0,produced=[];
+    farm.plots.forEach((p,pos)=>{
+      if (!p||!p.seed) return;
+      const result=harvestTo(S,pos,items=>COMMANDS.exchange(S,[],items,{drops:true}),{farm,remove:true});
+      if (result.ok) { removed++; produced.push(...(result.produced||[])); }
+    });
+    return {ok:true,removed,produced};
+  }
+  function fillRacks(S,fieldId,options={}) {
+    const farm=FARM_FIELDS.get(S,fieldId);
+    if (!farm) return {ok:false,code:'PLOT'};
+    let remaining=taxonomy.bagCount(S,rack);
+    if (!remaining) return {ok:false,code:'MATERIAL'};
+    const max=options.doubleLayer?2:1;
+    let placed=0;
+    for (let target=1;target<=max&&remaining;target++) {
+      for (let pos=0;pos<farm.plots.length&&remaining;pos++) {
+        const plot=farm.plots[pos];
+        if (plot&&plot.seed) continue;
+        const count=(plot&&plot.rack)||0;
+        if (count>=target||count>=max) continue;
+        const result=place(S,pos,'rack',rack,null,{farm});
+        if (!result.ok) continue;
+        placed++;
+        remaining--;
+      }
+    }
+    return {ok:true,placed,remaining};
+  }
   function useItem(S,pos,key,source) {
     const item=CONTENT.canonicalKey(key);
     if (item===rack) return place(S,pos,'rack',item,source);
@@ -192,7 +347,7 @@
       if (!p?.rack) return;
       if (p.seed&&!p.weeds) {
         const crop=growth.crops[p.seed.species];
-        if (growth.bottomFits(crop.bottom,p.bottom)&&growth.soilFits(p.seed,p.soil)&&growth.lightFits(crop,S)) {
+        if (growth.bottomFits(crop.bottom,p.bottom)&&growth.soilFitsPlot(p.seed,p)&&growth.lightFits(crop,S)) {
           const points=Math.min(crop.duration,p.points+(fast?crop.duration:growth.rate(p.seed,p.water,p.fertilizer)));
           if (points!==p.points) {p.points=points;updated=true;}
         }
@@ -214,5 +369,5 @@
     const fast=GAME_TIME.oneTick(S);
     for(const farm of FARM_FIELDS.list(S)) tickField(S,farm,fast);
   }
-  root.FARMING={ensure,plotAt,revision,rack,limit,soilKeys,bottomKeys,place,plant,useItem,canHarvest,harvest,harvestTo,treat,tend,water,trim,analyze,tick,careInput,careIssue};
+  root.FARMING={ensure,plotAt,revision,rack,limit,soilKeys,bottomKeys,place,plant,useItem,canHarvest,harvest,harvestTo,treat,tend,water,trim,analyze,tick,careInput,careIssue,hasAccessory,hasHoe,setLayerCategory,till,tillField,fillLayer,fillStoneAuto,harvestField,analyzeField,uprootField,fillRacks};
 })(typeof window !== 'undefined' ? window : globalThis);

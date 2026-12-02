@@ -6,10 +6,17 @@
     spreading:[[-1,0,0],[0],[0,0,0,1,2,3,4]],
     breeding:[[-1,-1,0,1,1],[-2,-1,0,1,2],[0,0,0,1,2,3,4]]
   };
+  const taxonomy = root.SOIL_TAXONOMY;
   function soilFits(seed, key) {
+    if (taxonomy) return taxonomy.soilFits(seed, key);
     return !!crops[seed?.species] && (soils[crops[seed.species].soil]||[]).includes(key);
   }
+  function soilFitsPlot(seed, plot) {
+    if (taxonomy) return taxonomy.soilFitsPlot(seed, plot);
+    return soilFits(seed, plot && plot.soil);
+  }
   function bottomFits(requirements,key) {
+    if (taxonomy) return taxonomy.bottomFits(requirements, key);
     return !(requirements?.length)||requirements.every(group=>group.includes(key));
   }
   function lightFits(crop,S) {
@@ -82,7 +89,7 @@
         }
       }
     }
-    return group&&soilFits({species},farm.plots[pos].soil)&&!(crops[species].bedTier)
+    return group&&soilFitsPlot({species},farm.plots[pos])&&!(crops[species].bedTier)
       ? offspring(group,species,roll,false) : null;
   }
   function harvest(seed, roll, multiplier=1) {
@@ -97,5 +104,5 @@
     const crop=crops[seed.species];
     return (crop.dropChance||0.95**crop.tier)*1.03**seed.gain;
   }
-  root.CROP_GROWTH = {crops,soils,mutations,soilFits,bottomFits,lightFits,parents,progress,nutrients,rate,breed,choices,offspring,harvest,harvestRounds};
+  root.CROP_GROWTH = {crops,soils,mutations,soilFits,soilFitsPlot,bottomFits,lightFits,parents,progress,nutrients,rate,breed,choices,offspring,harvest,harvestRounds};
 })(typeof window !== 'undefined' ? window : globalThis);
