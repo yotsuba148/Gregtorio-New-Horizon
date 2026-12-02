@@ -1,0 +1,11 @@
+.craft-station-panel{padding:12px;display:flex;flex-direction:column;gap:8px}
+.craft-station-links{display:flex;flex-direction:column;gap:6px}
+.craft-station-link{display:flex;align-items:center;gap:8px;min-width:0;padding:7px 8px;border:1px solid var(--line);border-radius:5px;background:var(--panel2);font-size:var(--ui-font-support)}
+.craft-station-link>.ic,.craft-station-link>.noic{flex:none}
+.craft-station-link>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.craft-station-link>b{flex:none;color:var(--dim);font-weight:400;font-variant-numeric:tabular-nums}
+.craft-station-empty{margin:0;color:var(--dim);font-size:var(--ui-font-support);line-height:1.6}
+#detail .craft-counts{flex-basis:100%;font-size:var(--ui-font-support);line-height:1.5;color:var(--dim);font-variant-numeric:tabular-nums}
+#detail .mkbar .auto-craft{border-color:#7f6a3b;color:#e5d3a4}
+#detail .mkbar .auto-craft:not(:disabled):hover{border-color:var(--hi);color:var(--fg)}
+#detail .mkbar .auto-craft:disabled{opacity:.45}
