@@ -1422,10 +1422,11 @@ function renderDbg() {
 
   h += '<label class="dbgrow"><span class="dbglab">昼夜与天气</span><select class="btn" data-environment-rate="1" aria-label="昼夜与天气速度"><option value="1">正常</option><option value="10">10倍</option></select></label>';
   h += '<div class="dbgrow"><span class="dbglab">切换天气</span><button class="btn" data-test-weather="rain">降雨</button><button class="btn" data-test-weather="snow">降雪</button></div>';
+  h += '<label class="dbgrow"><span class="dbglab">地块设置</span><input type="checkbox" data-allow-unheld-ground'+(d.allowUnheldGround?' checked':'')+'> 允许设置未持有的种植土/底土</label>';
   }
   const box=$('#dbgbox');UI_KIT.patch(box,h);
   const rate=box.querySelector('[data-environment-rate]');if(rate)rate.value=String(GAME_TIME.environmentRate(S));
-  box.onchange=e=>{if(!DEVELOPER_MODE.active(S)||!e.target.dataset.environmentRate)return;GAME_TIME.setEnvironmentRate(S,e.target.value);syncEnv();save();};
+  box.onchange=e=>{if(e.target.matches('[data-allow-unheld-ground]')){DEVELOPER_MODE.update(S,{allowUnheldGround:e.target.checked});save();if(S.ui.page==='agri'&&window.FARM_UI)FARM_UI.refresh(S,true);return;}if(!DEVELOPER_MODE.active(S)||!e.target.dataset.environmentRate)return;GAME_TIME.setEnvironmentRate(S,e.target.value);syncEnv();save();};
   $('#developer-commands').hidden=!d.on;
 }
 

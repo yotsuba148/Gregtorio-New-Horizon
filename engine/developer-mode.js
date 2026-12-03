@@ -1,10 +1,10 @@
 /* Developer settings have one normalized policy; clocks remain runtime-only. */
 (function(root){
  'use strict';
- var sessions=new WeakMap(),normalScopes=new WeakMap(),OFF=Object.freeze({on:false,speed:1,fastest:false});
+ var sessions=new WeakMap(),normalScopes=new WeakMap(),OFF=Object.freeze({on:false,speed:1,fastest:false,allowUnheldGround:false});
  function normalize(value,forceOff){
-  if(forceOff||!value||value.on!==true)return{on:false,speed:1,fastest:false};
-  return {on:true,speed:1,fastest:value.fastest===true};
+  if(forceOff||!value||value.on!==true)return{on:false,speed:1,fastest:false,allowUnheldGround:false};
+  return {on:true,speed:1,fastest:value.fastest===true,allowUnheldGround:value.allowUnheldGround===true};
  }
  function read(S){
   if(!S||normalScopes.get(S))return OFF;

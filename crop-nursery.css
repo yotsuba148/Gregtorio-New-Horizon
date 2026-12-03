@@ -146,6 +146,17 @@
   gap: 6px;
   font-size: var(--ui-font-body);
 }
+#gregtorio-nursery .gn-layer-selects,
+#gregtorio-nursery .gn-bulk-selects {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 4px;
+  min-width: 0;
+}
+#gregtorio-nursery .gn-layer-selects select,
+#gregtorio-nursery .gn-bulk-selects select {
+  min-width: 0;
+}
 #gregtorio-nursery .gn-layer select,
 #gregtorio-nursery .gn-action {
   width: 100%;
@@ -224,6 +235,7 @@
   margin: 4px 0;
   font-size: var(--ui-font-body);
 }
+#gregtorio-nursery .gn-bulk-selects { min-width: 0; }
 #gregtorio-nursery .gn-bulk-row select {
   width: 100%;
   min-width: 0;

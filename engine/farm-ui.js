@@ -30,13 +30,13 @@
     BULK_LIMIT:'没有可应用的地块'
   };
   const plotHTML=({x,y},i)=>'<button class="gn-plot" type="button" data-plot="'+i+'" style="--plot-column:'+(x+1)+';--plot-row:'+(y+1)+'" aria-pressed="false"><span class="gn-bed"><span class="gn-rack-icon" hidden></span><img class="gn-sprite" alt="" hidden></span><b class="gn-plot-name"></b></button>';
-  const layerHTML=([id,label])=>'<label class="gn-layer"><span>'+label+'</span><select data-layer="'+id+'" data-item-controls></select></label>';
+  const layerHTML=([id,label])=>'<label class="gn-layer"><span>'+label+'</span><span class="gn-layer-selects"><select data-layer-group="'+id+'" data-item-controls aria-label="'+label+'分类"></select><select data-layer="'+id+'" data-item-controls aria-label="'+label+'"></select></span></label>';
   const actionHTML=([id,label,tip])=>'<button type="button" class="gn-action" data-action="'+id+'"'+(tip?' data-tip="'+tip+'"':'')+'>'+label+'</button>';
   const tabsHTML='<div class="gn-detail-tabs" data-item-controls role="tablist"><button type="button" class="gn-tab" data-farm-tab="plot" role="tab">地块</button><button type="button" class="gn-tab" data-farm-tab="bulk" role="tab">一键</button></div>';
   const bulkActionHTML=([id,label])=>'<button type="button" class="gn-action" data-bulk-action="'+id+'">'+label+'</button>';
   const bulkHTML='<div class="gn-bulk-panel" data-item-controls hidden><h2>一键操作</h2><p class="gn-bulk-scope"></p>'+
-    '<label class="gn-bulk-row"><span>种植土</span><select data-bulk-layer="soil" data-item-controls></select><button type="button" class="gn-bulk-apply" data-bulk-fill="soil">整田</button></label>'+
-    '<label class="gn-bulk-row"><span>底土</span><select data-bulk-layer="bottom" data-item-controls></select><button type="button" class="gn-bulk-apply" data-bulk-fill="bottom">整田</button></label>'+
+    '<label class="gn-bulk-row"><span>种植土</span><span class="gn-bulk-selects"><select data-bulk-group="soil" data-item-controls aria-label="种植土分类"></select><select data-bulk-layer="soil" data-item-controls aria-label="种植土"></select></span><button type="button" class="gn-bulk-apply" data-bulk-fill="soil">整田</button></label>'+
+    '<label class="gn-bulk-row"><span>底土</span><span class="gn-bulk-selects"><select data-bulk-group="bottom" data-item-controls aria-label="底土分类"></select><select data-bulk-layer="bottom" data-item-controls aria-label="底土"></select></span><button type="button" class="gn-bulk-apply" data-bulk-fill="bottom">整田</button></label>'+
     '<div class="gn-bulk-actions">'+bulkActions.map(bulkActionHTML).join('')+'</div>'+
     '<label class="gn-bulk-check"><input type="checkbox" data-bulk-double> 作物架叠加第二层</label>'+
     '<div class="gn-bulk-confirm" data-bulk-confirm hidden><span>确认拔取当前田地的全部作物？</span><button type="button" class="btn danger" data-bulk-uproot-confirm>确认</button><button type="button" class="btn" data-bulk-uproot-cancel>取消</button></div>'+
@@ -56,24 +56,68 @@
     const names=Array.from(new Set(keys.map(key=>nameOf(key))));
     return names.slice(0,2).join('、')+(names.length>2?'等':'');
   }
-  function categoryName(layer,id) {
-    const info=layer==='soil'?taxonomy.soilInfo(id):taxonomy.bottomInfo(id);
+  function optionInfo(layer,id) {
+    return layer==='soil'?taxonomy.soilOptionInfo(id):taxonomy.bottomOptionInfo(id);
+  }
+  function optionName(layer,id) {
+    if(layer==='bottom'&&id==='__stone_auto')return '石头类（按作物自动）';
+    const info=optionInfo(layer,id);
     return info?info.name:id;
   }
-  function categoryRep(layer,id) {
-    return layer==='soil'?taxonomy.soilRep(id):taxonomy.bottomRep(id);
+  function optionGroup(layer,id) {
+    if(layer==='bottom'&&id==='__stone_auto')return 'stone';
+    return layer==='soil'?taxonomy.soilGroupForOption(id):taxonomy.bottomGroupForOption(id);
   }
-  function currentCategory(layer,key) {
-    return layer==='soil'?taxonomy.primarySoilCategory(key):taxonomy.primaryBottomCategory(key);
+  function groupDefs(layer) {
+    return layer==='soil'?taxonomy.SOIL_GROUPS:taxonomy.BOTTOM_GROUPS;
+  }
+  function groupFor(layer,id) {
+    return groupDefs(layer).find(group=>group.id===id)||groupDefs(layer)[0];
+  }
+  function groupsFor(layer,ids) {
+    return groupDefs(layer).filter(group=>group.id==='all'||group.options.some(id=>ids.includes(id)));
+  }
+  function optionAvailable(S,layer,id,plot) {
+    if(id==='__stone_auto')return FARMING.allowUnheldGround(S)||taxonomy.ownsBottom(S,'stone');
+    return FARMING.canSetGround(S,layer,id,plot);
+  }
+  function optionsInGroup(layer,groupId,ids) {
+    if(groupId==='all')return ids.slice();
+    return ids.filter(id=>optionGroup(layer,id)===groupId);
+  }
+  function defaultOption(S,layer,groupId,ids,plot) {
+    const group=groupFor(layer,groupId),available=optionsInGroup(layer,groupId,ids);
+    const base=group.base;
+    if(base&&available.includes(base)&&optionAvailable(S,layer,base,plot))return base;
+    const held=available.find(id=>optionAvailable(S,layer,id,plot));
+    if(held)return held;
+    if(base&&available.includes(base))return base;
+    return available[0]||null;
+  }
+  function currentOption(layer,plot) {
+    return layer==='soil'?taxonomy.soilOptionForPlot(plot):taxonomy.bottomOptionForPlot(plot);
+  }
+  function categoryName(layer,id) {
+    return optionName(layer,id);
   }
   function categoryLabel(layer,key) {
-    const id=currentCategory(layer,key);
+    const id=layer==='soil'?taxonomy.primarySoilCategory(key):taxonomy.primaryBottomCategory(key);
     return id?categoryName(layer,id):(key?nameOf(key):'未设置');
   }
   function buildOptions(select,items,emptyText) {
-    const options=[new Option(emptyText,'')].concat(items.map(item=>new Option(item.name+(item.count?' ×'+item.count:''),item.id)));
+    const options=[new Option(emptyText,'')].concat(items.map(item=>{
+      const option=new Option(item.name,item.id);
+      option.disabled=!!item.disabled;
+      return option;
+    }));
     select.replaceChildren(...options);
     select.disabled=!items.length;
+  }
+  function buildGroupOptions(select,groups,value) {
+    select.replaceChildren(...groups.map(group=>new Option(group.name,group.id)));
+    select.disabled=!groups.length;
+    if(value&&groups.some(group=>group.id===value))select.value=value;
+    else if(groups.length)select.value=groups[0].id;
   }
   function plantingMessage(result) {
     if (result.needsTilled) return '需要用锄头耕地';
@@ -175,7 +219,8 @@
     } else if (p?.rack===2) lines.push('等待杂交');
     else if (p?.rack) lines.push(p.soil?'手持种子左键种植':'需要种植土');
     else lines.push('手持作物架左键放置');
-    lines.push('种植土　'+(p?.soil?categoryLabel('soil',p.soil)+(p.tilled?'（已耕地）':''):'未设置'),'底土　'+(p?.bottom?categoryLabel('bottom',p.bottom):'未设置'));
+    const soilOption=currentOption('soil',p),bottomOption=currentOption('bottom',p);
+    lines.push('种植土　'+(p?.soil?(soilOption?optionName('soil',soilOption):nameOf(p.soil)):'未设置'),'底土　'+(p?.bottom?(bottomOption?optionName('bottom',bottomOption):nameOf(p.bottom)):'未设置'));
     return lines.join('\n');
   }
   function paintTile(ui,node,plot,selected,isParent,daylight) {
@@ -195,7 +240,7 @@
       bottom:plot?.bottom,tilled:plot?.tilled,weeds:plot?.weeds,scanned:seed?.scanned,percent,asset:image,daylight});
     setAttr(node.el,'data-empty',!plot?.rack&&!plot?.soil&&!plot?.bottom);
     setAttr(node.el,'data-tilled',!!plot?.tilled);
-    setAttr(node.el,'data-ground',soilKind(plot?.soil));
+    setAttr(node.el,'data-ground',plot?.tilled?'farmland':soilKind(plot?.soil));
     setAttr(node.el,'data-tip',plotTooltip(ui.S,plot,crop,progress));
     setAttr(node.rack,'data-double',plot?.rack===2);
     node.rack.hidden=!plot?.rack||!!image;
@@ -204,40 +249,63 @@
     setText(node.name,crop?.name||'');
   }
   function paintSoil(field,p,heldCrop) {
-    const {layer,select}=field,planted=p?.seed&&CROP_GROWTH.crops[p.seed.species],crop=planted||heldCrop;
-    const currentKey=p?.[layer]||'',currentId=currentCategory(layer,currentKey)||'';
-    const choices=layer==='soil'?taxonomy.soilChoicesForCrop(crop):taxonomy.bottomChoicesForCrop(crop);
-    const signature=JSON.stringify([layer,currentId,currentKey,!!planted,...choices]);
+    const S=field.S,layer=field.layer,select=field.select,groupSelect=field.groupSelect;
+    const planted=p?.seed&&CROP_GROWTH.crops[p.seed.species],crop=planted||heldCrop;
+    const current=currentOption(layer,p);
+    const options=layer==='soil'?taxonomy.soilOptionsForCrop(crop):taxonomy.bottomOptionsForCrop(crop);
+    const groups=groupsFor(layer,options);
+    if(!groups.some(group=>group.id===field.category))field.category='all';
+    const group=field.category||'all';
+    const visible=optionsInGroup(layer,group,options);
+    let selected=current&&visible.includes(current)&&optionAvailable(S,layer,current,p)?current:defaultOption(S,layer,group,visible,p);
+    if(selected&&!optionAvailable(S,layer,selected,p))selected=visible.find(id=>optionAvailable(S,layer,id,p))||selected;
+    const signature=JSON.stringify([layer,group,current,selected,!!planted,...options,...groups.map(item=>item.id),FARMING.allowUnheldGround(S),FARMING.hasHoe(S)]);
     if(field.signature===signature) {
-      if(select.value!==(currentId||currentKey)) select.value=currentId||currentKey;
+      if(groupSelect.value!==group)groupSelect.value=group;
+      if(select.value!==(selected||''))select.value=selected||'';
       return;
     }
     field.signature=signature;
     field.crop=crop;
     field.planted=planted;
-    field.current=currentId||currentKey;
-    const order=layer==='soil'?taxonomy.SOIL_ORDER:taxonomy.BOTTOM_ORDER;
-    const items=choices.slice().sort((a,b)=>order.indexOf(a)-order.indexOf(b)).map(id=>({id,name:categoryName(layer,id)}));
-    if(currentKey&&!choices.includes(currentId)&&currentId) items.push({id:currentId,name:categoryName(layer,currentId)});
+    field.current=selected;
+    buildGroupOptions(groupSelect,groups,group);
+    const items=visible.map(id=>({id,name:optionName(layer,id),disabled:!optionAvailable(S,layer,id,p)}));
+    if(current&&!visible.includes(current))items.push({id:current,name:optionName(layer,current),disabled:true});
     buildOptions(select,items,'未设置');
-    if(currentKey&&!currentId) {
-      select.appendChild(new Option(nameOf(currentKey),currentKey));
-    }
+    if(current&&!optionInfo(layer,current))select.appendChild(new Option(nameOf(current),current));
     select.options[0].disabled=layer==='soil'&&!!planted;
-    select.value=currentId||currentKey||'';
+    select.value=selected||'';
+  }
+  function applyFieldChoice(ui,field,value) {
+    const {S,pos}=ui;
+    if(!value)finish(ui,FARMING.place(S,pos,field.layer,null),false);
+    else if(optionInfo(field.layer,value))finish(ui,FARMING.setLayerCategory(S,pos,field.layer,value,{farm:ui.farm}),false);
+    else finish(ui,FARMING.place(S,pos,field.layer,value),false);
+    paint(ui);
   }
   function paintBulk(ui) {
     const S=ui.S,farm=ui.farm;
-    const soilOpts=taxonomy.bagSoilOptions(S),bottomOpts=taxonomy.bagBottomOptions(S);
-    if(taxonomy.ownsBottom(S,'stone'))bottomOpts.unshift({id:'__stone_auto',name:'石头类（按作物自动）',count:0});
-    const sig=JSON.stringify([farm.id,soilOpts.map(o=>[o.id,o.count]),bottomOpts.map(o=>[o.id,o.count])]);
+    const soilOptions=taxonomy.soilOptionsForCrop(null);
+    const bottomOptions=taxonomy.bottomOptionsForCrop(null);
+    if(taxonomy.ownsBottom(S,'stone')||FARMING.allowUnheldGround(S))bottomOptions.push('__stone_auto');
+    const soilGroups=groupsFor('soil',soilOptions),bottomGroups=groupsFor('bottom',bottomOptions);
+    if(!soilGroups.some(group=>group.id===ui.bulkSoilGroup))ui.bulkSoilGroup='all';
+    if(!bottomGroups.some(group=>group.id===ui.bulkBottomGroup))ui.bulkBottomGroup='all';
+    const soilVisible=optionsInGroup('soil',ui.bulkSoilGroup,soilOptions);
+    const bottomVisible=optionsInGroup('bottom',ui.bulkBottomGroup,bottomOptions);
+    const sig=JSON.stringify([farm.id,soilOptions,bottomOptions,soilGroups.map(group=>[group.id,...group.options]),bottomGroups.map(group=>[group.id,...group.options]),ui.bulkSoilGroup,ui.bulkBottomGroup,FARMING.allowUnheldGround(S),FARMING.hasHoe(S)]);
     if(ui.bulkSignature!==sig){
       ui.bulkSignature=sig;
       const soilValue=ui.bulkSoilSelect.value,bottomValue=ui.bulkBottomSelect.value;
-      buildOptions(ui.bulkSoilSelect,soilOpts,'背包无可用种植土');
-      buildOptions(ui.bulkBottomSelect,bottomOpts,'背包无可用底土');
-      ui.bulkSoilSelect.value=soilOpts.some(o=>o.id===soilValue)?soilValue:(soilOpts[0]?.id||'');
-      ui.bulkBottomSelect.value=bottomOpts.some(o=>o.id===bottomValue)?bottomValue:(bottomOpts[0]?.id||'');
+      buildGroupOptions(ui.bulkSoilGroupSelect,soilGroups,ui.bulkSoilGroup);
+      buildGroupOptions(ui.bulkBottomGroupSelect,bottomGroups,ui.bulkBottomGroup);
+      const soilSelected=soilVisible.includes(soilValue)&&optionAvailable(S,'soil',soilValue)?soilValue:defaultOption(S,'soil',ui.bulkSoilGroup,soilVisible);
+      const bottomSelected=bottomVisible.includes(bottomValue)&&optionAvailable(S,'bottom',bottomValue)?bottomValue:defaultOption(S,'bottom',ui.bulkBottomGroup,bottomVisible);
+      buildOptions(ui.bulkSoilSelect,soilVisible.map(id=>({id,name:optionName('soil',id),disabled:!optionAvailable(S,'soil',id)})),'背包无可用种植土');
+      buildOptions(ui.bulkBottomSelect,bottomVisible.map(id=>({id,name:optionName('bottom',id),disabled:!optionAvailable(S,'bottom',id)})),'背包无可用底土');
+      ui.bulkSoilSelect.value=soilSelected||'';
+      ui.bulkBottomSelect.value=bottomSelected||'';
     }
     setText(ui.bulkScope,'仅作用：'+farm.name);
     const ready=farm.plots.filter(p=>FARMING.canHarvest(p)).length;
@@ -257,8 +325,8 @@
     ui.bulkButtons.uproot.disabled=!crops;
     ui.bulkButtons.rack.disabled=!racks;
     ui.bulkButtons.till.disabled=!hoe||!dirt;
-    ui.bulkSoilApply.disabled=!ui.bulkSoilSelect.value;
-    ui.bulkBottomApply.disabled=!ui.bulkBottomSelect.value;
+    ui.bulkSoilApply.disabled=!ui.bulkSoilSelect.value||!optionAvailable(S,'soil',ui.bulkSoilSelect.value);
+    ui.bulkBottomApply.disabled=!ui.bulkBottomSelect.value||!optionAvailable(S,'bottom',ui.bulkBottomSelect.value);
     ui.bulkConfirm.hidden=!ui.bulkConfirmOpen;
     const confirmText=ui.bulkConfirm.querySelector('span');
     if(confirmText)setText(confirmText,'确认拔取当前田地的 '+crops+' 株作物？');
@@ -294,6 +362,8 @@
     b.analyze.disabled=!p?.seed||p.seed.scanned;
     ui.revision=FARMING.revision(ui.S,ui.farm);
     ui.daylight=daylight;
+    ui.hoe=FARMING.hasHoe(ui.S);
+    ui.allowUnheldGround=FARMING.allowUnheldGround(ui.S);
   }
   function isDay(S) {
     const day=ENVIRONMENT.daySeconds;
@@ -322,7 +392,7 @@
       el.setAttribute('aria-label','地块 '+(i+1));
       return {el,rack:el.querySelector('.gn-rack-icon'),image:el.querySelector('img'),name:el.querySelector('.gn-plot-name')};
     });
-    const soils=Array.from(host.querySelectorAll('[data-layer]'),select=>({select,layer:select.dataset.layer}));
+    const soils=Array.from(host.querySelectorAll('[data-layer]'),select=>({select,groupSelect:host.querySelector('[data-layer-group="'+select.dataset.layer+'"]'),layer:select.dataset.layer,S,category:'all'}));
     const buttons=Object.fromEntries(Array.from(host.querySelectorAll('[data-action]'),el=>[el.dataset.action,el]));
     const traitValues=Array.from(host.querySelectorAll('[data-trait]'),el=>[el.dataset.trait,el]);
     const tabs=Array.from(host.querySelectorAll('[data-farm-tab]'));
@@ -330,6 +400,8 @@
     const ui=host._nursery={S,farm,tiles,soils,buttons,traits:traitValues,tabs,pos:0,save,mode:'plot',
       title:host.querySelector('.gn-plot-panel h2'),plotPanel:host.querySelector('.gn-plot-panel'),bulkPanel:host.querySelector('.gn-bulk-panel'),
       bulkSoilSelect:host.querySelector('[data-bulk-layer="soil"]'),bulkBottomSelect:host.querySelector('[data-bulk-layer="bottom"]'),
+      bulkSoilGroupSelect:host.querySelector('[data-bulk-group="soil"]'),bulkBottomGroupSelect:host.querySelector('[data-bulk-group="bottom"]'),
+      bulkSoilGroup:'all',bulkBottomGroup:'all',
       bulkSoilApply:host.querySelector('[data-bulk-fill="soil"]'),bulkBottomApply:host.querySelector('[data-bulk-fill="bottom"]'),
       bulkScope:host.querySelector('.gn-bulk-scope'),bulkButtons,bulkConfirm:host.querySelector('[data-bulk-confirm]'),bulkConfirmOpen:false,bulkSignature:null};
     FARM_FIELD_BAR.mount(host.querySelector('.gn-field-bar'),S,next=>{
@@ -337,6 +409,8 @@
       ui.pos=0;
       ui.bulkSignature=null;
       ui.bulkConfirmOpen=false;
+      ui.soils.forEach(field=>{field.category='all';field.signature=null;});
+      ui.bulkSoilGroup='all';ui.bulkBottomGroup='all';
       paint(ui);
     },save);
     host.onclick=e=>{
@@ -349,6 +423,15 @@
       }
       const button=e.target.closest('button');
       if (!button) return;
+      if (button.dataset.plot!==undefined) {
+        ui.pos=Number(button.dataset.plot);
+        ui.mode='plot';
+        ui.bulkConfirmOpen=false;
+        const held=ITEM_CURSOR.held(S);
+        if (held) placeHeld(ui,held);
+        paint(ui);
+        return;
+      }
       if (button.dataset.bulkFill) {
         ui.bulkConfirmOpen=false;
         const layer=button.dataset.bulkFill;
@@ -364,13 +447,7 @@
       if (button.dataset.bulkAction) { runBulk(ui,button.dataset.bulkAction); return; }
       if (button.hasAttribute('data-bulk-uproot-confirm')) { runBulk(ui,'uproot'); return; }
       if (button.hasAttribute('data-bulk-uproot-cancel')) { ui.bulkConfirmOpen=false; paint(ui); return; }
-      if (button.dataset.plot!==undefined) {
-        ui.pos=Number(button.dataset.plot);
-        ui.mode='plot';
-        ui.bulkConfirmOpen=false;
-        const held=ITEM_CURSOR.held(S);
-        if (held) placeHeld(ui,held);
-      } else if (button.dataset.action) run(ui,button.dataset.action);
+      if (button.dataset.action) run(ui,button.dataset.action);
       paint(ui);
     };
     host.oncontextmenu=e=>{
@@ -402,19 +479,30 @@
       finish(ui,FARMING.harvest(S,pos,false),true);
       paint(ui);
     };
-    for (const {layer,select} of soils) select.onchange=()=>{
-      const value=select.value;
-      if(!value) finish(ui,FARMING.place(S,ui.pos,layer,null),false);
-      else if(taxonomy.soilInfo(value)||taxonomy.bottomInfo(value)) finish(ui,FARMING.setLayerCategory(S,ui.pos,layer,value,{farm:ui.farm}),false);
-      else finish(ui,FARMING.place(S,ui.pos,layer,value),false);
-      paint(ui);
+    for (const field of soils) {
+      field.groupSelect.onchange=()=>{
+        field.category=field.groupSelect.value;
+        paint(ui);
+        applyFieldChoice(ui,field,field.select.value);
+      };
+      field.select.onchange=()=>applyFieldChoice(ui,field,field.select.value);
+    }
+    ui.bulkSoilGroupSelect.onchange=()=>{
+      ui.bulkSoilGroup=ui.bulkSoilGroupSelect.value;
+      paintBulk(ui);
     };
+    ui.bulkBottomGroupSelect.onchange=()=>{
+      ui.bulkBottomGroup=ui.bulkBottomGroupSelect.value;
+      paintBulk(ui);
+    };
+    ui.bulkSoilSelect.onchange=()=>paintBulk(ui);
+    ui.bulkBottomSelect.onchange=()=>paintBulk(ui);
     paint(ui);
   }
-  function refresh(S) {
+  function refresh(S,force) {
     const ui=document.getElementById('farm-host')?._nursery;
     if (!ui||ui.S!==S) return;
-    if (ui.mode==='bulk'||ui.revision!==FARMING.revision(S,ui.farm)||ui.daylight!==isDay(S)||ui.heldKey!==ITEM_CURSOR.held(S)?.k) paint(ui);
+    if (force===true||ui.mode==='bulk'||ui.revision!==FARMING.revision(S,ui.farm)||ui.daylight!==isDay(S)||ui.heldKey!==ITEM_CURSOR.held(S)?.k||ui.hoe!==FARMING.hasHoe(S)||ui.allowUnheldGround!==FARMING.allowUnheldGround(S)) paint(ui);
   }
   root.FARM_UI={render,refresh};
 })(typeof window !== 'undefined' ? window : globalThis);

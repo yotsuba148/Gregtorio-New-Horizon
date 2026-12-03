@@ -23,6 +23,20 @@
     graveyard: { name: '墓地土', rep: 'TConstruct:CraftedSoil@3' }
   };
   const SOIL_ORDER = ['dirtGrass', 'sand', 'soulsand', 'stone', 'netherrack', 'brick', 'gravel', 'mycelium', 'end', 'slimy', 'thaumLogs', 'graveyard'];
+  const SOIL_OPTIONS = {};
+  SOIL_ORDER.forEach(id => { SOIL_OPTIONS[id] = Object.assign({ category: id }, SOIL_META[id]); });
+  SOIL_OPTIONS.farmland = { name: '耕地', rep: 'minecraft:dirt@0', category: 'dirtGrass', tilled: true, requiresHoe: true };
+  const SOIL_OPTION_ORDER = ['dirtGrass', 'farmland'].concat(SOIL_ORDER.filter(id => id !== 'dirtGrass'));
+  const SOIL_GROUPS = [
+    { id: 'all', name: '全部', options: SOIL_OPTION_ORDER.slice(), base: 'dirtGrass' },
+    { id: 'dirt', name: '泥土', options: ['dirtGrass', 'farmland'], base: 'dirtGrass' },
+    { id: 'sand', name: '砂土', options: ['sand', 'gravel'], base: 'sand' },
+    { id: 'stone', name: '石质', options: ['stone'], base: 'stone' },
+    { id: 'nether', name: '下界', options: ['netherrack', 'soulsand'], base: 'netherrack' },
+    { id: 'end', name: '末地', options: ['end'], base: 'end' },
+    { id: 'magic', name: '魔法/黏液', options: ['mycelium', 'slimy', 'thaumLogs', 'graveyard'], base: 'mycelium' },
+    { id: 'other', name: '其他', options: ['brick'], base: 'brick' }
+  ];
   const SOIL_COMPOUNDS = {
     'mushroom(stone+dirtGrass+mycelium)': ['stone', 'dirtGrass', 'mycelium'],
     'netherMushroom(mushroom(stone+dirtGrass+mycelium)+netherrack)': ['stone', 'dirtGrass', 'mycelium', 'netherrack'],
@@ -103,6 +117,17 @@
     'ruby', 'sapphire', 'olivine', 'garnetGem', 'sulfur', 'knightmetal', 'steeleaf', 'thaumium', 'void'
   ];
   const STONE_IDS = new Set(BOTTOM_ORDER.filter(id => BOTTOM_META[id].stone));
+  const BOTTOM_OPTION_ORDER = BOTTOM_ORDER.slice();
+  const BOTTOM_GROUPS = [
+    { id: 'all', name: '全部', options: BOTTOM_OPTION_ORDER.slice(), base: 'stone' },
+    { id: 'stone', name: '石质', options: BOTTOM_ORDER.filter(id => STONE_IDS.has(id)), base: 'stone' },
+    { id: 'soil', name: '土壤', options: ['sand', 'clay'], base: 'sand' },
+    { id: 'nether', name: '下界', options: ['netherrack', 'soulSand', 'glowstone', 'sulfur'], base: 'netherrack' },
+    { id: 'end', name: '末地', options: ['endStone'], base: 'endStone' },
+    { id: 'ore', name: '矿物', options: ['coal', 'iron', 'gold', 'diamond', 'emerald', 'redstone', 'lapis', 'aluminium', 'copper', 'tin', 'lead', 'silver', 'nickel', 'zinc', 'cobalt', 'ardite', 'uranium', 'thorium', 'titanium', 'tungsten', 'platinum', 'osmium', 'iridium', 'manganese', 'naquadah', 'ruby', 'sapphire', 'olivine', 'garnetGem'], base: 'coal' },
+    { id: 'magic', name: '魔法', options: ['mixedCrystalCluster', 'thaumium', 'void', 'knightmetal', 'steeleaf'], base: 'mixedCrystalCluster' },
+    { id: 'other', name: '其他', options: ['snow', 'skull', 'space'], base: 'snow' }
+  ];
 
   const GROUP_LABEL = {
     'Thaumcraft:blockCrystal@6': 'mixedCrystalCluster',
@@ -229,6 +254,22 @@
   function bottomGroupId(group) {
     return bottomGroupCategory.get(group) || GROUP_LABEL[group && group[0]] || null;
   }
+  function soilOptionInfo(id) { return SOIL_OPTIONS[id] || null; }
+  function bottomOptionInfo(id) { return BOTTOM_META[id] || null; }
+  function soilGroupForOption(id) {
+    return (SOIL_GROUPS.find(group => group.id !== 'all' && group.options.includes(id)) || {}).id || null;
+  }
+  function bottomGroupForOption(id) {
+    return (BOTTOM_GROUPS.find(group => group.id !== 'all' && group.options.includes(id)) || {}).id || null;
+  }
+  function soilOptionForPlot(plot) {
+    if (!plot || !plot.soil) return null;
+    if (plot.tilled && soilCategoriesOf(plot.soil).has('dirtGrass')) return 'farmland';
+    return primarySoilCategory(plot.soil);
+  }
+  function bottomOptionForPlot(plot) {
+    return plot && plot.bottom ? primaryBottomCategory(plot.bottom) : null;
+  }
   function bottomFits(requirements, key) {
     if (!requirements || !requirements.length) return true;
     const actual = bottomCategoriesOf(key);
@@ -271,6 +312,18 @@
       if (id && !ids.includes(id)) ids.push(id);
     });
     return ids.length ? ids : BOTTOM_ORDER.slice();
+  }
+  function soilOptionsForCrop(crop) {
+    const ids = crop && crop.soil ? soilGroupsFor(crop.soil) : SOIL_OPTION_ORDER;
+    const out = [];
+    ids.forEach(id => {
+      if (id === 'dirtGrass') { out.push('dirtGrass', 'farmland'); }
+      else if (SOIL_OPTIONS[id] && !out.includes(id)) out.push(id);
+    });
+    return out.length ? out : SOIL_OPTION_ORDER.slice();
+  }
+  function bottomOptionsForCrop(crop) {
+    return bottomChoicesForCrop(crop);
   }
   function bagStacks(S) {
     return (S && S.inv ? S.inv : []).filter(stack => stack && !stack.entityUid);
@@ -345,10 +398,12 @@
   if (root.SAVE_MIGRATIONS) root.SAVE_MIGRATIONS.register('farmland-tilled', { steps: [migrateFarmland] });
 
   root.SOIL_TAXONOMY = {
-    SOIL_META, SOIL_ORDER, SOIL_COMPOUNDS, BOTTOM_META, BOTTOM_ORDER, STONE_IDS,
+    SOIL_META, SOIL_ORDER, SOIL_OPTIONS, SOIL_OPTION_ORDER, SOIL_GROUPS, SOIL_COMPOUNDS,
+    BOTTOM_META, BOTTOM_ORDER, BOTTOM_OPTION_ORDER, BOTTOM_GROUPS, STONE_IDS,
     GROUP_LABEL, LEGACY_FARMLAND,
-    soilCategoriesOf, soilGroupsFor, soilFitsPlot, soilFits, soilChoicesForCrop,
-    bottomCategoriesOf, bottomCategoryOf, primarySoilCategory, primaryBottomCategory, bottomGroupId, bottomFits, bottomChoicesForCrop,
+    soilCategoriesOf, soilGroupsFor, soilFitsPlot, soilFits, soilChoicesForCrop, soilOptionsForCrop,
+    bottomCategoriesOf, bottomCategoryOf, primarySoilCategory, primaryBottomCategory, bottomGroupId, bottomFits, bottomChoicesForCrop, bottomOptionsForCrop,
+    soilOptionInfo, bottomOptionInfo, soilGroupForOption, bottomGroupForOption, soilOptionForPlot, bottomOptionForPlot,
     bagCount, bagSoilCounts, bagBottomCounts, bagSoilOptions, bagBottomOptions,
     ownsSoil, ownsBottom, soilInfo, bottomInfo, soilRep, bottomRep,
     migrateFarmland
