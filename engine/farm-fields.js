@@ -113,7 +113,30 @@
     if(!farm?.fields&&!singleField)S.farm=fresh();
     delete S.forestry;
     ACTION_QUEUE.removeWhere(S,a=>a.src==='tree_chop'||a.src==='tree_tap');
-  },migrateFields];
+  },migrateFields,function (S) {
+    for (const farm of S.farm.fields) {
+      for (const plot of farm.plots) {
+        if (!plot) continue;
+        delete plot.weeds;
+        delete plot.weedEx;
+      }
+    }
+    for (const machine of S.fx?.machines || []) {
+      if (machine.cropManager) delete machine.cropManager.weedEx;
+    }
+  },function (S) {
+    const original = CROP_GROWTH.substrate;
+    for (const farm of S.farm.fields) {
+      for (const plot of farm.plots) {
+        if (!plot) continue;
+        plot.soil = original(plot.soil);
+        plot.bottom = original(plot.bottom);
+      }
+    }
+    for (const machine of S.fx?.machines || []) {
+      if (machine.cropBottom) machine.cropBottom = original(machine.cropBottom);
+    }
+  }];
   SAVE_MIGRATIONS.register('cropsnh',{steps,validate});
   STATE_SCHEMA.register('farming',['farm']);
   root.FARM_FIELDS={cells,columns,rows,detail,get neighbors(){return neighbors;},setPlotPositions,

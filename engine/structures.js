@@ -73,7 +73,7 @@
  profiles.distillationtower.dimensions=[{key:'height',label:'塔高',min:3,max:12,initial:4}];
  // These materials belong to explicit upgrades, not automatic fixed-body repair.
  ['blastfurnace','pyrolyseoven'].forEach(function(id){profiles[id].upgradableMaterialPrefixes=['gregtech:gt.blockcasings5@'];});
- function profile(m){var d=DEFS.of(m.k);return d&&profiles[d.structureProfile];}
+ function profile(m){var d=DEFS.of(m.k);return root.GT29_STRUCTURES?.profile(m)||(d&&profiles[d.structureProfile]);}
  function plan(m,variant){variant=Object.assign({},m.buildPlan||{},variant||{});if(root.MULTIBLOCKS&&MULTIBLOCKS.managed(m))return MULTIBLOCKS.plan(m,variant);var p=profile(m);return p?p.plan?p.plan(m,variant):p.build(variant):null;}
  function fillFixed(S,m,variant){
   if(root.MULTIBLOCKS&&MULTIBLOCKS.managed(m))return MULTIBLOCKS.fillFixed(S,m,variant);

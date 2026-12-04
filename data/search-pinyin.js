@@ -2,3 +2,7 @@ window.GD=window.GD||{};window.GD.searchPinyin={"chars":{"一":"yi","丁":"ding"
 
 // Readings used in quest titles and their item conditions.
 Object.assign(window.GD.searchPinyin.chars,{"么":"me","乎":"hu","也":"ye","了":"le","些":"xie","仇":"chou","们":"men","会":"hui","但":"dan","何":"he","儿":"er","其":"qi","决":"jue","又":"you","友":"you","另":"ling","吃":"chi","吗":"ma","吧":"ba","吱":"zhi","哪":"na","啊":"a","啥":"sha","嗞":"zi","够":"gou","如":"ru","孩":"hai","它":"ta","宜":"yi","就":"jiu","廉":"lian","当":"dang","很":"hen","得":"de","必":"bi","悦":"yue","您":"nin","愉":"yu","戏":"xi","才":"cai","扎":"zha","找":"zhao","抱":"bao","拳":"quan","搞":"gao","晰":"xi","朋":"peng","歉":"qian","淘":"tao","男":"nan","疼":"teng","盟":"meng","盯":"ding","确":"que","笑":"xiao","笨":"ben","籍":"ji","糟":"zao","累":"lei","罢":"ba","订":"ding","讨":"tao","让":"rang","课":"ke","贵":"gui","赠":"zeng","迎":"ying","这":"zhe","那":"na","邦":"bang","队":"dui","顺":"shun","顽":"wan","题":"ti","骤":"zou","鸭":"ya"});
+
+Object.assign(window.GD.searchPinyin.chars,{"迁":"qian","秆":"gan","耕":"geng","疏":"shu","繁":"fan","陵":"ling","滩":"tan","待":"dai","耘":"yun","许":"xu","庭":"ting","资":"zi","圃":"pu","惜":"xi","刨":"bao"});
+
+window.GD.searchPinyin.chars.钣="ban";

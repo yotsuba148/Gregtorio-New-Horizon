@@ -1,14 +1,9 @@
 (function (root) {
   'use strict';
-  const names = [
-    'Ultra Low Voltage Transformer', 'Low Voltage Transformer', 'Medium Voltage Transformer',
-    'High Voltage Transformer', 'Extreme Transformer', 'Insane Transformer',
-    'Ludicrous Transformer', 'ZPM Voltage Transformer', 'Ultimate Transformer'
-  ];
   // GT5U lists amperes by high-voltage and low-voltage side, regardless of direction.
   const standard = { high: 1, low: 4, highInput: 1, lowInput: 4 };
   const families = [
-    { icon: 'transformer', ids: names.map((_, tier) => 20 + tier), full: standard,
+    { icon: 'transformer', ids: Array.from({ length: 9 }, (_, tier) => 20 + tier), full: standard,
       capacity: (high, tier) => Math.max(512, 2 ** (tier + 2)) + high * 4 },
     { icon: 'hi-amp', ids: [877, 878, 879, 880, 881, 882, 883, 884, 885, 11989, 11910, 11911, 11912, 11913],
       full: { high: 4, low: 16, highInput: 6, lowInput: 24 },
@@ -23,7 +18,7 @@
   for (const family of families) family.ids.forEach((meta, tier) => {
     const key = 'gregtech:gt.blockmachines@' + meta;
     const highVolt = DEFS.voltOf(tier + 1), lowVolt = DEFS.voltOf(tier);
-    const name = family.full === standard ? names[tier] : GD.items[key];
+    const name = GD.items[key];
     const icon = 'modicons/transformer/' + family.icon + '-' + tier + '.png';
     const transformer = { highVolt, lowVolt, full: family.full, half: family.half, icon };
     GD.transformers[key] = transformer;

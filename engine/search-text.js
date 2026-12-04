@@ -1,9 +1,16 @@
 (function(root){
  'use strict';
- var records=new Map(),namesCache=new Map(),phrases={'模具':['mu','ju'],'模板':['mu','ban'],'模头':['mu','tou']};
+ var records=new Map(),namesCache=new Map(),phrases={
+  '模具':['mu','ju'],'模板':['mu','ban'],'模头':['mu','tou'],
+  '重组':['chong','zu'],'重复':['chong','fu'],'重新':['chong','xin'],'重叠':['chong','die'],
+  '重生':['chong','sheng'],'重启':['chong','qi'],'银行':['yin','hang'],
+  '成长':['cheng','zhang'],'生长':['sheng','zhang'],'电荷':['dian','he'],
+  '切削':['qie','xiao'],'削减':['xue','jian'],'刨床':['bao','chuang'],
+  '高压':['gao','ya'],'压模':['ya','mu'],'模压':['mu','ya']
+ };
  var lengthPhrases=new Set(['长木','长蜡','长杆','长弓','长靴','长袍','长山','长条','长线','长距','长石','长岩']);
  function syllables(name,label=name){
-  var map=GD.searchPinyin?.chars||{},chars=Array.from(String(name||'').toLowerCase()),out=[];
+  var map=GD.searchPinyin?.chars||{},chars=Array.from(String(name||'').normalize('NFKC').toLowerCase()),out=[];
   var longRod=chars[0]==='长'&&String(label).trimEnd().endsWith('杆');
   for(var i=0;i<chars.length;i++){
    var c=chars[i],phrase=c+(chars[i+1]||''),reading=phrases[phrase];

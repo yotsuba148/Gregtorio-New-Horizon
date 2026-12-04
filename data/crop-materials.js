@@ -154,7 +154,7 @@
     [m('dye',15)]:{units:5,potency:30},[fert]:{units:1,potency:100},
     'Forestry:fertilizerCompound@0':{units:1,potency:25},'Forestry:fertilizerBio@0':{units:1,potency:50}
   };
-  const feedFluids={water:{water:1,ic2distilledwater:2},fertilizer:{[liquid]:1,[enrich]:10},weedEx:{'potion.poison.strong':1,weedex9000:10}};
+  const feedFluids={water:{water:1,ic2distilledwater:2},fertilizer:{[liquid]:1,[enrich]:10}};
   const biomeCards=[
     ['HOT','炎热',[],[fluid('lava',8000)]],['COLD','寒冷',[[m('ice')]]],['SPARSE','稀疏',[[m('dirt')]]],
     ['DENSE','茂密',[[m('sapling',5)]]],['WET','潮湿',[],[fluid('water',8000)]],['DRY','干燥',[],[fluid('air',8000)]],

@@ -15,7 +15,7 @@
   var f=repo(S),m=Object.assign({k:key,ins:[],outs:[],eu:0},state||{});
   m.k=CONTENT.canonicalKey(m.k);if(!m.uid)m.uid='e'+(++f.uidSeq);m.location=location||{kind:'grid'};
   if(m.location.kind==='grid'){if(Number.isFinite(m.location.x))m.x=m.location.x;if(Number.isFinite(m.location.y))m.y=m.location.y;}
-  if(m.location.kind!=='grid'){m.x=null;m.y=null;}
+  if(m.location.kind!=='grid'){m.x=null;m.y=null;}else root.GT29_STRUCTURES?.markPlacement(m);
   if(root.MULTIBLOCKS)MULTIBLOCKS.lockSize(m);var definition=root.ENGINE.ensure(m);var defHook=definition&&root.ENGINE&&ENGINE.behaviors&&ENGINE.behaviors[definition.behavior];if(definition&&defHook&&defHook.batchProcessing&&definition.controlCircuit!==false&&!(state&&Object.prototype.hasOwnProperty.call(state,'circuitConfigured'))){m.circ=0;m.circuitConfigured=true;}f.machines.push(m);return m;
  }
  function activate(S,item,location,state){
@@ -39,20 +39,26 @@
    if(board&&!BLUEPRINTS.access(S,board.dimension))return{ok:false,code:'DIMENSION'};
    var space=GRID_SPACE.check(S,candidate,{blueprintId:location.blueprintId});if(!space.ok)return space;
   }
-  var boxes=onlyBag?[S.inv||[]]:storage(S);
-  for(var b=0;b<boxes.length;b++)for(var i=0;i<boxes[b].length;i++){
-   var item=boxes[b][i];if(!item||item.k!==key)continue;
-   if(source&&(source.bagIndex!=null&&(b!==0||i!==source.bagIndex)||source.entityUid&&source.entityUid!==item.entityUid||source.fresh&&item.entityUid))continue;
-   var m=item.entityUid?get(S,item.entityUid):null;
-   if(item.entityUid&&(!m||m.k!==item.k||!m.location||m.location.kind!=='packed'))return{ok:false,code:'ENTITY_REFERENCE'};
-   if(location.kind==='grid'&&root.PIPE_CONNECTIONS)(root.MULTIBLOCKS?MULTIBLOCKS.cells(candidate):[{x:location.x,y:location.y}]).forEach(function(c){PIPE_CONNECTIONS.prepare(S,c.x+','+c.y,location.blueprintId);});
-   var initial=root.MULTIBLOCKS&&MULTIBLOCKS.dimensions(candidate).length?{structureSize:GTTransactions.clone(chosenSize)}:{};initial.rotation=candidate.rotation;if(buildPlan)initial.buildPlan=GTTransactions.clone(buildPlan);m=activate(S,item,location,initial).machine;
-   var count=item.n==null?1:item.n;if(count<=1)boxes[b][i]=null;else item.n--;
-   var placementProfile=root.STRUCTURES&&STRUCTURES.profile(m);if(placementProfile&&placementProfile.onDeploy)placementProfile.onDeploy(S,m);
-   if(location.kind==='grid'&&root.PIPE_CONNECTIONS)(root.MULTIBLOCKS?MULTIBLOCKS.cells(m):[{x:m.x,y:m.y}]).forEach(function(c){PIPE_CONNECTIONS.placed(S,c.x+','+c.y,null,location.blueprintId);});
-   return{ok:true,machine:m};
+  var slot=source&&source.placementSlot, item=slot&&slot.item, box,index;
+  if(!slot){
+   var boxes=onlyBag?[S.inv||[]]:storage(S);
+   search: for(var b=0;b<boxes.length;b++)for(var i=0;i<boxes[b].length;i++){
+    var stack=boxes[b][i];if(!stack||stack.k!==key)continue;
+    if(source&&(source.bagIndex!=null&&(b!==0||i!==source.bagIndex)||source.entityUid&&source.entityUid!==stack.entityUid||source.fresh&&stack.entityUid))continue;
+    item=stack;box=boxes[b];index=i;break search;
+   }
   }
-  return{ok:false,code:'NO_MACHINE'};
+  if(!item||CONTENT.canonicalKey(item.k)!==CONTENT.canonicalKey(key))return{ok:false,code:'NO_MACHINE'};
+  var m=item.entityUid?get(S,item.entityUid):null;
+  if(item.entityUid&&(!m||m.k!==item.k||!m.location||m.location.kind!=='packed'))return{ok:false,code:'ENTITY_REFERENCE'};
+  if(location.kind==='grid'&&root.PIPE_CONNECTIONS)(root.MULTIBLOCKS?MULTIBLOCKS.cells(candidate):[{x:location.x,y:location.y}]).forEach(function(c){PIPE_CONNECTIONS.prepare(S,c.x+','+c.y,location.blueprintId);});
+  var initial=root.MULTIBLOCKS&&MULTIBLOCKS.dimensions(candidate).length?{structureSize:GTTransactions.clone(chosenSize)}:{};initial.rotation=candidate.rotation;if(buildPlan)initial.buildPlan=GTTransactions.clone(buildPlan);m=activate(S,item,location,initial).machine;
+  if(slot)slot.consume();
+  else if((item.n==null?1:item.n)<=1)box[index]=null;
+  else item.n--;
+  var placementProfile=root.STRUCTURES&&STRUCTURES.profile(m);if(placementProfile&&placementProfile.onDeploy)placementProfile.onDeploy(S,m);
+  if(location.kind==='grid'&&root.PIPE_CONNECTIONS)(root.MULTIBLOCKS?MULTIBLOCKS.cells(m):[{x:m.x,y:m.y}]).forEach(function(c){PIPE_CONNECTIONS.placed(S,c.x+','+c.y,null,location.blueprintId);});
+  return{ok:true,machine:m};
  }
  function retainsContents(m){
   var d=root.DEFS&&DEFS.of(m.k),match=/^gregtech:gt.blockmachines@(\d+)$/.exec(m.k),meta=match&&+match[1];
@@ -81,8 +87,8 @@
     if(blocked&&!blocked.ok)return blocked;
    }
    var recoveries=all.map(function(c){return recovery(c,S);}),parts=all.flatMap(hardware),loose=recoveries.flatMap(function(p){return p.items;});
-   var returned=COMMANDS.returnGroups(S,[{items:parts,drops:true,ground:!!(opt&&opt.ground)},{items:loose,ground:true}],{valid:function(){return recoveries.every(function(p){return p.valid();});},release:function(){recoveries.forEach(function(p){p.release();});}});if(!returned.ok)return returned;
-   detach(S,m);
+   var returned=COMMANDS.returnGroups(S,[{items:parts,drops:true,ground:!!(opt&&opt.ground)},{items:loose,ground:true}],{warehouse:opt&&opt.warehouse,valid:function(){return recoveries.every(function(p){return p.valid();});},release:function(){recoveries.forEach(function(p){p.release();});}});if(!returned.ok)return returned;
+   detach(S,m,opt&&opt.savedCells);
    var removed=new Set(all.map(function(c){return c.uid;}));repo(S).machines=repo(S).machines.filter(function(c){return !removed.has(c.uid);});
    all.forEach(function(c){c.location={kind:'removed'};c.x=null;c.y=null;});
    all.forEach(function(c){lifecycle.forEach(function(handler){if(handler.removed)handler.removed(S,c);});});
@@ -95,8 +101,9 @@
   var m=get(S,uid);return !m||!isGrid(m)?{ok:false,code:'NO_MACHINE'}:pack(S,uid,opt);
  }
  function isGrid(m){return (!m.location||m.location.kind==='grid')&&Number.isFinite(m.x)&&Number.isFinite(m.y);}
- function detach(S,m){if(!isGrid(m)||!root.PIPE_CONNECTIONS)return;var board=m.location&&m.location.blueprintId,others=repo(S).machines.filter(function(v){return String(v.uid)!==String(m.uid)&&isGrid(v)&&(v.location&&v.location.blueprintId)===board;});
-  (root.MULTIBLOCKS?MULTIBLOCKS.cells(m):[{x:m.x,y:m.y}]).forEach(function(c){if(others.some(function(v){return root.MULTIBLOCKS?MULTIBLOCKS.occupies(v,c.x,c.y):v.x===c.x&&v.y===c.y;}))return;PIPE_CONNECTIONS.detach(S,c.x+','+c.y,null,board);});
+ function detach(S,m,savedCells){if(!isGrid(m)||!root.PIPE_CONNECTIONS)return;var board=m.location&&m.location.blueprintId,others=repo(S).machines.filter(function(v){return String(v.uid)!==String(m.uid)&&isGrid(v)&&(v.location&&v.location.blueprintId)===board;});
+  var cells=savedCells&&savedCells(m)|| (root.MULTIBLOCKS?MULTIBLOCKS.cells(m):[{x:m.x,y:m.y}]);
+  cells.forEach(function(c){if(others.some(function(v){var saved=savedCells&&savedCells(v);return saved?saved.some(function(p){return p.x===c.x&&p.y===c.y;}):root.MULTIBLOCKS?MULTIBLOCKS.occupies(v,c.x,c.y):v.x===c.x&&v.y===c.y;}))return;PIPE_CONNECTIONS.detach(S,c.x+','+c.y,null,board);});
  }
  function active(m){return !m.location||!['packed','removed','warehouse'].includes(m.location.kind);}
  function fluidContents(S,uid){var m=get(S,uid);if(!m)return[];var list=[m].concat(repo(S).machines.filter(function(c){return c.location&&c.location.parentUid===m.uid;})),out=[];

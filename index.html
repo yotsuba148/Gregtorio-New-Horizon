@@ -23,7 +23,7 @@
 <link rel="stylesheet" href="style.css?v=scrollbar-colors">
 <link rel="stylesheet" href="world-work.css?v=fluid-gather">
 <link rel="stylesheet" href="ui-polish.css?v=scrollbar-colors">
-<link rel="stylesheet" href="crop-nursery.css?v=farm-oil-casting-20261127">
+<link rel="stylesheet" href="crop-nursery.css?v=farm-format-tools">
 <link rel="stylesheet" href="ui-focus.css?v=focus20261110_4cabb85d630d">
 <link rel="stylesheet" href="jei.css?v=scrollbar-colors">
 <link rel="stylesheet" href="ore-guide.css?v=ore-name-tooltips">
@@ -48,6 +48,7 @@
 <link rel="stylesheet" href="pipe-ui.css?v=pipe-hover">
 <link rel="stylesheet" href="portal-frame.css?v=type-scale-v020">
 <link rel="stylesheet" href="line-storage.css?v=drawer-center-icons">
+<link rel="stylesheet" href="crafting-station.css?v=1">
 <link rel="stylesheet" href="item-filter.css?v=type-scale-v020">
 <link rel="stylesheet" href="space.css?v=overlay-rules">
 <link rel="stylesheet" href="vein-survey.css?v=vein-two-columns-v020">
@@ -217,7 +218,7 @@
         <div class="panel">
           <header class="settings-intro">
             <div class="settings-intro-main">
-              <div class="ui-section-title"><span data-ui-item="minecraft:comparator@0"></span><div><h2>设置</h2><span class="settings-version">0.2.9</span></div></div>
+              <div class="ui-section-title"><span data-ui-item="minecraft:comparator@0"></span><div><h2>设置</h2><span class="settings-version">0.2.10</span></div></div>
               <div class="settings-links">
                 <button type="button" id="player-manual-open" class="btn" aria-haspopup="dialog" aria-controls="player-manual"><span data-ui-glyph="book"></span>Gregtorio使用手册</button>
                 <button type="button" id="player-credits-open" class="btn" aria-haspopup="dialog" aria-controls="player-credits">致谢</button>
@@ -312,7 +313,9 @@
         <li>if(false)</li>
         <li>MarcoV</li>
         <li>Reishiki</li>
+        <li>serikirud</li>
         <li>Virus46786</li>
+        <li>yyans</li>
       </ul>
     </div>
   </dialog>
@@ -380,7 +383,8 @@
 <script data-runtime src="data/eio.js?v=eioquests20261110_6da9421595cc"></script>
 <script data-runtime src="data/task-currencies.js?v=1"></script>
 <script data-runtime src="data/task-shop.js?v=drawer-quests-shop-20261201"></script>
-<script data-runtime src="engine/content-scope.js?v=spade-merge-20261127"></script>
+<script data-runtime src="data/retired-standalone-tools.js?v=tool-retirement"></script>
+<script data-runtime src="engine/content-scope.js?v=desktop-tools-power"></script>
 <script data-runtime src="engine/recipe-integrity.js?v=material-recipes"></script>
 <script data-runtime src="engine/craft-tools.js?v=tool-cleanup-v020"></script>
 <script data-runtime src="engine/state-schema.js?v=20261026_phase116"></script>
@@ -414,16 +418,16 @@
 <script data-runtime src="engine/transformer-behavior.js?v=20261104_recover"></script>
 <script data-runtime src="engine/blueprints.js?v=legacy-regressions20261118"></script>
 <script data-runtime src="engine/pipe-connections.js?v=factory-world-20261201"></script>
-<script data-runtime src="engine/entities.js?v=drawer-logistics-v020"></script>
+<script data-runtime src="engine/entities.js?v=gt29-structures-mobile-factory-picker"></script>
 <script data-runtime src="engine/grid-space.js?v=conduit-sharing20261114"></script>
-<script data-runtime src="engine/factory-layout.js?v=legacy-regressions20261118"></script>
+<script data-runtime src="engine/factory-layout.js?v=gt29-structures-legacy-regressions20261118"></script>
 <script data-runtime src="data/generated/logistics.js?v=20261018_phase22"></script>
 <script data-runtime src="data/gt-wire-materials.js?v=1"></script>
 <script data-runtime src="data/generated/fluid_properties.js?v=20261018_phase22"></script>
 <script data-runtime src="engine/transport-interfaces.js?v=factory-world-20261201"></script>
 <script data-runtime src="engine/logistics.js?v=factory-world-20261201"></script>
 <script data-runtime>ENGINE.networks=new LogisticsNetwork(CONTENT,DEFS,GD.logisticsDefinitions);</script>
-<script data-runtime src="engine/commands.js?v=drawer-quests-shop-20261201"></script>
+<script data-runtime src="engine/commands.js?v=gt29-structures-mobile-factory-picker"></script>
 <script data-runtime src="engine/machine-covers.js?v=hatch-covers"></script>
 <script data-runtime src="engine/pipe-covers.js?v=20261025_transport_interfaces_v1"></script>
 <script src="engine/machine-io-ui.js?v=factory-world-20261201"></script>
@@ -434,8 +438,8 @@
 <script data-runtime src="engine/recipe-query.js?v=jei-ae-facing-brewery"></script>
 <script data-runtime src="data/recipe-labels.js?v=20261020_phase39"></script>
 <script src="engine/recipe-ui.js?v=tooltip-review-v020"></script>
-<script data-runtime src="data/search-pinyin.js?v=questitems20261111"></script>
-<script data-runtime src="engine/search-text.js?v=length-reading-20261201"></script>
+<script data-runtime src="data/search-pinyin.js?v=gt29-structures-desktop-tools-power"></script>
+<script data-runtime src="engine/search-text.js?v=desktop-tools-power"></script>
 <script data-runtime src="data/fluid-icons.js?v=20261020_phase40"></script>
 <script data-runtime src="engine/fluid-presentation.js?v=tank-hover"></script>
 <script data-runtime src="engine/fluid-renderer.js?v=20261025_transport_interfaces_v1"></script>
@@ -448,9 +452,9 @@
 <script src="engine/ore-diagram.js?v=jei-ore-arrows"></script>
 <script src="engine/ore-guide-ui.js?v=ore-name-tooltips"></script>
 <script data-runtime src="engine/structure-core.js?v=developer-fixed-structure20261113"></script>
-<script data-runtime src="engine/structures.js?v=energy-hatch-formation-20261201"></script>
+<script data-runtime src="engine/structures.js?v=gt29-structures-energy-hatch-formation-20261201"></script>
 <script data-runtime src="engine/hatch-rules.js?v=energy-hatch-formation-20261201"></script>
-<script data-runtime src="engine/multiblocks.js?v=factory-world-20261201"></script>
+<script data-runtime src="engine/multiblocks.js?v=gt29-structures-factory-world-20261201"></script>
 <script data-runtime src="engine/structure-upgrades.js?v=material-guide"></script>
 <script data-runtime src="engine/processing-input-policy.js?v=cal-modes20261113"></script>
 <script data-runtime src="engine/machine-modes.js?v=structure-diagnostics20261113"></script>
@@ -458,7 +462,7 @@
 <script data-runtime src="engine/magic-absorber.js?v=machine-energy-bar20261115"></script>
 <script data-runtime src="engine/void-miner.js?v=luv-mainline20261113"></script>
 <script data-runtime src="engine/multiblock-catalog.js?v=forming-press20261116"></script>
-<script data-runtime src="engine/multiblock-visuals.js?v=solar20261127"></script>
+<script data-runtime src="engine/multiblock-visuals.js?v=gt29-structures-solar20261127"></script>
 <script src="engine/structure-ui.js?v=fixed-structure-fill"></script>
 <script src="engine/multiblock-layout.js?v=material-guide"></script>
 <script src="engine/multiblock-ui.js?v=factory-world-20261201"></script>
@@ -474,8 +478,8 @@
 <script data-runtime src="engine/trash-sinks.js?v=20261026_player_list_phase119"></script>
 <script src="engine/trash-sinks-ui.js?v=tooltip-review-v020"></script>
 <script src="engine/line-storage-ui.js?v=storage-fronts-v020"></script>
-<script data-runtime src="engine/item-filters.js?v=plain-tools-v020"></script>
-<script data-runtime src="engine/type-filters.js?v=filter-power-20261201"></script>
+<script data-runtime src="engine/item-filters.js?v=battery-output-toggle"></script>
+<script data-runtime src="engine/type-filters.js?v=battery-output-toggle"></script>
 <script src="engine/type-filter-ui.js?v=filter-power-20261201"></script>
 <script src="engine/item-filter-ui.js?v=tooltip-review-v020"></script>
 <script data-runtime src="engine/tank-presentation.js?v=tooltip-review-v020"></script>
@@ -492,15 +496,15 @@
 <script data-runtime src="data/crop-produce.js?v=spade-merge-20261127"></script>
 <script data-runtime src="data/crop-recipes.js?v=cropsnh-full20261117"></script>
 <script data-runtime src="engine/crop-seeds.js?v=cropsnh-full20261117"></script>
-<script data-runtime src="engine/farm-fields.js?v=farm-fields20261118"></script>
-<script data-runtime src="engine/crop-growth.js?v=farm-fields20261118"></script>
-<script data-runtime src="data/crop-materials.js?v=recipe-input-options-20261127"></script>
-<script data-runtime src="engine/farming.js?v=spade-merge-20261127"></script>
+<script data-runtime src="engine/farm-fields.js?v=desktop-tools-power"></script>
+<script data-runtime src="engine/crop-growth.js?v=desktop-tools-power"></script>
+<script data-runtime src="data/crop-materials.js?v=farm-format-tools"></script>
+<script data-runtime src="engine/farming.js?v=farm-rack-drag"></script>
 <script src="engine/ui-kit.js?v=ui-consistency-v020"></script>
 <script src="engine/ui-focus.js?v=focus20261110_b5831baac0f5"></script>
 <script data-runtime src="engine/machine-status.js?v=fusion-layout20261114"></script>
 <script src="engine/farm-field-bar.js?v=ui-consistency-v020"></script>
-<script src="engine/farm-ui.js?v=farm-watering-can-20261127"></script>
+<script src="engine/farm-ui.js?v=farm-rack-drag"></script>
 <script data-runtime src="engine/activities.js?v=factory-world-20261201"></script>
 <script data-runtime src="data/poor-ore-searches.js?v=poor-ore-searches-20261129"></script>
 <script data-runtime src="data/end-ore.js?v=repair20261108_7684dbf1b9"></script>
@@ -598,19 +602,19 @@
 <script data-runtime src="data/working-faces.js?v=upgrade20261110_1"></script>
 <script data-runtime src="data/working-faces-void-miner.js?v=20261102_vmface5"></script>
 <script data-runtime src="data/railcraft-working-faces.js?v=1"></script>
-<script data-runtime src="engine/machine-visuals.js?v=machine-faces-and-hatches20261114"></script>
+<script data-runtime src="engine/machine-visuals.js?v=gt29-structures-machine-faces-and-hatches20261114"></script>
 <script src="engine/multiblock-output-ui.js?v=tooltip-review-v020"></script>
-<script src="factory.js?v=factory-world-20261201"></script>
+<script src="factory.js?v=desktop-tools-power"></script>
 <script data-runtime src="engine/hover-shortcuts.js?v=transformer-facing20261113"></script>
 <script src="workshop.js?v=in-game-dialogs"></script>
 <script data-runtime src="data/generated/presentation.browser.js?v=20261024_crafting_mirror_v1"></script>
-<script data-runtime src="engine/presentation.js?v=helium-closed-loop-20261118"></script>
+<script data-runtime src="engine/presentation.js?v=crafting-station-front-helium-closed-loop-20261118"></script>
 <script data-runtime src="engine/utility-multiblocks.js?v=material-guide"></script>
 <script data-runtime src="engine/solar-machines.js?v=solar-transformers-20261127"></script>
 <script data-runtime src="engine/solar-factory.js?v=factory-world-20261201"></script>
 <script data-runtime src="engine/crop-farm-upgrades.js?v=material-guide"></script>
 <script data-runtime src="engine/crop-machines.js?v=cropsnh-soil20261117"></script>
-<script data-runtime src="engine/crop-manager.js?v=ui-consistency-v020"></script>
+<script data-runtime src="engine/crop-manager.js?v=farm-format-tools"></script>
 <script data-runtime src="engine/crop-genetics.js?v=cropsnh-full20261117"></script>
 <script data-runtime src="data/dimensional-fluids.js?v=dimensions20261111"></script>
 <script data-runtime src="engine/dimensional-drills.js?v=luv-mainline20261113"></script>
@@ -633,7 +637,9 @@
 <script src="engine/rc-tank-ui.js?v=fixed-structure-fill"></script>
 <script src="engine/appearance.js?v=appearance-20261118"></script>
 <script data-runtime src="engine/trash.js?v=ui-consistency-v020"></script>
-<script data-runtime src="engine/manual-workbench.js?v=recipe-integrity"></script>
+<script data-runtime src="engine/manual-workbench.js?v=crafting-station"></script>
+<script data-runtime src="engine/crafting-station.js?v=1"></script>
+<script src="engine/crafting-station-ui.js?v=1"></script>
 <script data-runtime src="engine/fluid-container-items.js?v=reusable-fluid-cells-026"></script>
 <script data-runtime src="engine/warehouse-drawers.js?v=drawer-quests-shop-20261201"></script>
 <script src="engine/drawer-ui.js?v=drawer-center-icons"></script>
@@ -653,9 +659,9 @@
 <script data-runtime src="data/moon-dust.js?v=asteroids-dust20261112"></script>
 <script data-runtime src="data/item-names-zh.js?v=20261105_zh2"></script>
 <script data-runtime>RECIPE_INTEGRITY.applyItemNames();</script>
-<script data-runtime src="data/power-transformers.js?v=solar-transformers-20261127"></script>
+<script data-runtime src="data/power-transformers.js?v=desktop-tools-power"></script>
 <script data-runtime src="data/generated/machine_storage_rules.js?v=lapotron20261113"></script>
-<script data-runtime src="data/battery-buffers.js?v=battery-voltage"></script>
+<script data-runtime src="data/battery-buffers.js?v=desktop-tools-power"></script>
 <script data-runtime src="data/power-transformer-recipes.js?v=solar-transformers-20261127"></script>
 <script data-runtime src="data/glass-tiers.js?v=material-recipes"></script>
 <script data-runtime src="data/glass-block-rules.js?v=repair20261108_5f29647a02"></script>
@@ -680,7 +686,7 @@
 <script data-runtime src="engine/item-order.js?v=input-performance20261116"></script>
 <script data-runtime src="engine/recipe-keys.js?v=20261104_fav3"></script>
 <script data-runtime src="engine/machine-storage.js?v=battery-buffer"></script>
-<script data-runtime src="engine/battery-buffers.js?v=battery-buffer"></script>
+<script data-runtime src="engine/battery-buffers.js?v=desktop-tools-power"></script>
 <script src="engine/space-launch-fx.js?v=launch20261109_09e4fafcc060"></script>
 <script src="engine/space-ui.js?v=overlay-rules"></script>
 <script src="engine/online-loop.js?v=repair20261108_a4f5cf01c7"></script>
@@ -738,7 +744,7 @@
 <script data-runtime src="engine/power-transformer.js?v=solar-transformers-20261127"></script>
 <script data-runtime src="engine/power-packets.js?v=solar-transformers-20261127"></script>
 <script data-runtime src="engine/power-packet-runner.js?v=solar-transformers-20261127"></script>
-<script data-runtime src="engine/power-outputs.js?v=filter-power-20261201"></script>
+<script data-runtime src="engine/power-outputs.js?v=battery-output-toggle"></script>
 <script data-runtime src="engine/power-net.js?v=20261103_pn3"></script>
 <script data-runtime src="engine/power-graph.js?v=20261103_pg1"></script>
 <script data-runtime src="engine/power-adapter.js?v=20261103_pa1"></script>
@@ -778,12 +784,12 @@
 <script src="engine/distributor-ui.js?v=multiblock-window20261115"></script>
 <script data-runtime src="engine/grid-transports.js?v=eio20261110_fe46224f8f76"></script>
 <script data-runtime src="engine/container-access.js?v=eio20261110_fbfd81d21dcf"></script>
-<script data-runtime src="engine/eio/state.js?v=eio-orders20261113"></script>
+<script data-runtime src="engine/eio/state.js?v=mobile-factory-picker"></script>
 <script data-runtime src="engine/eio/filters.js?v=eioquests20261110_51afd5ab8c69"></script>
 <script data-runtime src="engine/eio/topology.js?v=eio-orders20261113"></script>
 <script data-runtime src="engine/eio/transport.js?v=runtime-performance20261117"></script>
 <script data-runtime src="engine/ae/relay-delivery.js?v=tool-durability-v020"></script>
-<script data-runtime src="data/front-faces.js?v=questtree20261111"></script>
+<script data-runtime src="data/front-faces.js?v=crafting-station-front"></script>
 <script data-runtime src="data/remaining-industry-faces.js?v=air-intakes20261113"></script>
 <script data-runtime src="data/fusion-faces.js?v=fusion-hatches20261114"></script>
 <script data-runtime src="data/zpm-faces.js?v=zpm20261114"></script>
@@ -799,13 +805,16 @@
 <script data-runtime src="engine/save-pick-progression.js?v=bronze-pick-v030"></script>
 <script data-runtime src="engine/save-plain-tools.js?v=plain-tools-v020"></script>
 <script data-runtime src="engine/save-tool-cleanup.js?v=tinkers-workshop-v020"></script>
-<script data-runtime src="engine/save-format-modules.js?v=outlet-facing-save"></script>
+<script data-runtime src="data/gt29-multiblocks.js?v=gt29-structures"></script>
+<script data-runtime src="engine/gt29-structures.js?v=gt29-structures"></script>
+<script data-runtime src="data/gt29-recipes.js?v=gt29-structures"></script>
+<script data-runtime src="engine/save-format-modules.js?v=gt29-structures"></script>
 <script data-runtime src="data/multi-input-hatches.js?v=multiinput20261110_1"></script>
 <script data-runtime src="data/craft-cache-refresh.js?v=circuit20261110_1"></script>
 <script src="engine/quest-tree.js?v=questitems20261111"></script>
-<script data-runtime src="data/crop-quests.js?v=gregtorio-new-horizon-20261118"></script>
+<script data-runtime src="data/crop-quests.js?v=farm-format-tools"></script>
 <script data-runtime src="data/quest-item-goals.js?v=20261118_quest_ownership"></script>
-<script data-runtime src="data/gregtorio-quest-book.js?v=drawer-quests-shop-20261201"></script>
+<script data-runtime src="data/gregtorio-quest-book.js?v=crafting-station-quest"></script>
 <script data-runtime src="data/water-collector-quest.js?v=1"></script>
 <script data-runtime src="data/quest-chapter-order.js?v=mainline"></script>
 <script data-runtime src="engine/quest-book-save.js?v=2"></script>
@@ -814,6 +823,6 @@
 <script src="engine/ui-overlays.js?v=overlay-rules"></script>
 <script src="engine/task-currency-ui.js?v=3"></script>
 <script src="engine/task-shop-ui.js?v=factory-world-20261201"></script>
-<script src="game.js?v=drawer-center-icons"></script>
+<script src="game.js?v=desktop-tools-power"></script>
 </body>
 </html>

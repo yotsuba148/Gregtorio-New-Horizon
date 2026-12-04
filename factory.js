@@ -1232,7 +1232,7 @@ var ITEM_PER_SEC = 8;            // 每秒最多挪这么多个
     var cur=Math.floor(localStore?account.available(m):euOf(m));
     if(!cap)return '';
     var pct = cap > 0 ? Math.max(0, Math.min(100, cur / cap * 100)) : 0;
-    var label=esc(account?.label||'电量'),amount=cur.toLocaleString()+' / '+cap.toLocaleString()+' EU';
+    var label=esc(account?.label||(DEFS.of(m.k).behavior==='battery_buffer'?'箱内缓冲':'电量')),amount=cur.toLocaleString()+' / '+cap.toLocaleString()+' EU';
     var tip=label+' '+amount;
     if(window.MULTIBLOCKS&&MULTIBLOCKS.managed(m)&&!DEFS.of(m.k).generator)tip+='\n供电（近 1 秒） '+RESOURCE_UI.powerInputText(m);
     return '<div class="mx-eu">'+(barOnly?'':'<span class="mx-fl-l">'+label+'</span>')+
@@ -1481,9 +1481,11 @@ var ITEM_PER_SEC = 8;            // 每秒最多挪这么多个
 
   function slotHtml(i, c, kind, idx, label) {
     var tip = c ? nameOf_(c.k) + (c.n > 1 ? ' ×' + c.n : '') : label ? label+'槽' : '';
+    var battery = c && BATTERY_BUFFERS.itemText(c.k,c);
+    if(battery)tip+='\n'+battery;
     var selected=false;
     return '<span class="mx-slot-wrap"><div class="mslot' + (selected?' selected':'')+(c ? '' : ' mslot-empty') + '" data-ms="' + i +
-      '" data-mk="' + kind + '" data-mj="' + idx + '"'+(tip?' data-tip="'+esc(tip)+'"':'')+'>' +
+      '" data-mk="' + kind + '" data-mj="' + idx + '"'+(tip?' data-tip="'+esc(tip)+'"':'')+(battery?' data-battery-tip':'')+'>' +
       (c ? iconHtml(c.k, 30) : '<span class="mplus">+</span>') +
       (c && c.n > 1 ? '<span class="mn">' + c.n + '</span>' : '') + '</div>'+'</span>';
   }

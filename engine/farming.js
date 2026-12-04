@@ -18,6 +18,9 @@
   function plotAt(S,pos) {
     return ensure(S).plots[pos];
   }
+  function validPosition(pos) {
+    return Number.isInteger(pos)&&pos>=0&&pos<limit;
+  }
   function revision(S,farm=ensure(S)) {
     return revisions.get(farm)||0;
   }
@@ -37,8 +40,17 @@
       commit:function () { farm.random=value; }
     };
   }
+  function canAddRack(plot) {
+    return !plot?.seed&&(plot?.rack||0)<2;
+  }
+  function setRackCount(farm,pos,count) {
+    const plot=farm.plots[pos]||newPlot();
+    const next=plot.rack&&count?plot:newPlot(plot.soil,plot.bottom);
+    next.rack=count;
+    farm.plots[pos]=count||next.soil||next.bottom?next:null;
+  }
   function place(S,pos,layer,key,source) {
-    if (!Number.isInteger(pos)||pos<0||pos>=limit) return {ok:false,code:'PLOT'};
+    if (!validPosition(pos)) return {ok:false,code:'PLOT'};
     const farm=ensure(S), plot=farm.plots[pos]||newPlot();
     key=CONTENT.canonicalKey(key);
     if (layer==='soil'||layer==='bottom') {
@@ -52,24 +64,21 @@
       return {ok:true};
     }
     if (layer!=='rack') return {ok:false,code:'PLOT'};
-    if (plot.seed||key&&plot.rack>=2||!key&&!plot.rack||key&&key!==rack) return {ok:false,code:'RACK'};
+    if (key ? key!==rack||!canAddRack(plot) : plot.seed||!plot.rack) return {ok:false,code:'RACK'};
     const consume=key?[{k:rack,n:1}]:[],refund=key?[]:[{k:rack,n:1}];
     const result=COMMANDS.exchange(S,consume,refund,{source,requireOutputSpace:true});
     if (result.ok) {
-      const count=plot.rack+(key?1:-1);
-      const next=plot.rack&&count?plot:newPlot(plot.soil,plot.bottom);
-      next.rack=count;
-      farm.plots[pos]=count||next.soil||next.bottom?next:null;
+      setRackCount(farm,pos,plot.rack+(key?1:-1));
       changed(farm);
     }
     return result;
   }
   function plant(S,pos,key,source) {
+    if (!validPosition(pos)) return {ok:false,code:'PLOT'};
     const seed=CROP_SEEDS.fromItem(key);
     if (!seed) return {ok:false,code:'PLANT_ITEM'};
     const crop=growth.crops[seed.species],farm=ensure(S),p=farm.plots[pos];
     if (crop.bedTier) return {ok:false,code:'FARM'};
-    if (p?.weeds) return {ok:false,code:'PLANT_WEEDS'};
     if (p?.seed) return {ok:false,code:'PLANT_OCCUPIED'};
     if (p?.rack!==1) return {ok:false,code:'PLANT_RACK'};
     const soil=growth.soilFits(seed,p.soil)?null:growth.soils[crop.soil];
@@ -84,7 +93,7 @@
     return result;
   }
   function canHarvest(p) {
-    return !!p?.seed&&!p.weeds&&growth.progress(p)>=1&&growth.bottomFits(growth.crops[p.seed.species].bottom,p.bottom);
+    return !!p?.seed&&growth.progress(p)>=1&&growth.bottomFits(growth.crops[p.seed.species].bottom,p.bottom);
   }
   function seedDropCount(resistance,roll,{remove,spade},ready) {
     if (remove) return resistance>roll(31)?1:0;
@@ -122,7 +131,6 @@
   }
   function treat(farm,p,field,value) {
     p[field]=value;
-    if (field==='weedEx'&&value>0) delete p.weeds;
     changed(farm);
   }
   function careInput(field,key) {
@@ -161,12 +169,137 @@
     if (item===preparation.fertilizer.input) return tend(S,pos,'fertilizer',{source});
     return plant(S,pos,key,source);
   }
-  function trim(S,pos) {
+  function formatAt(S,pos) {
     const p=plotAt(S,pos);
-    if (!p?.rack||!p.weeds) return {ok:false,code:'PLOT'};
-    delete p.weeds;
-    changed(ensure(S));
-    return {ok:true};
+    return {soil:p?.soil||null,bottom:p?.bottom||null,rack:p?.rack||0};
+  }
+  function exchangeRacks(S,delta) {
+    return COMMANDS.exchange(S,delta>0?[{k:rack,n:delta}]:[],delta<0?[{k:rack,n:-delta}]:[],
+      {requireOutputSpace:true});
+  }
+  function formatPlots(S,fieldId,positions,format,exchange=delta=>exchangeRacks(S,delta)) {
+    const farm=ensure(S);
+    if (farm.id!==fieldId||!format||!Number.isInteger(format.rack)||format.rack<0||format.rack>2||
+        format.soil!==null&&!soilKeys.has(format.soil)||format.bottom!==null&&!bottomKeys.has(format.bottom)) {
+      return {ok:false,code:'PLOT'};
+    }
+    const settings={soil:format.soil,bottom:format.bottom,rack:format.rack};
+    let applied=0,shortage=false,full=false,inventoryChanged=false;
+    for (const pos of new Set(positions)) {
+      if (!validPosition(pos)||farm.plots[pos]?.seed) continue;
+      const current=farm.plots[pos]||newPlot();
+      const delta=format.rack-current.rack;
+      if (!delta&&format.soil===current.soil&&format.bottom===current.bottom) continue;
+      if (delta) {
+        const result=exchange(delta);
+        if (!result.ok) {
+          shortage ||= result.code==='INPUT';
+          full ||= result.code==='OUTPUT';
+          continue;
+        }
+        inventoryChanged=true;
+      }
+      const next=Object.assign(delta<0&&!format.rack?newPlot():current,settings);
+      farm.plots[pos]=next.rack||next.soil||next.bottom?next:null;
+      applied++;
+    }
+    if (applied) changed(farm);
+    const note=[shortage?'作物架不足':'',full?'放不下收回的作物架':''].filter(Boolean).join('，');
+    return {ok:true,applied,inventoryChanged,warehouseChanged:inventoryChanged,text:note||undefined};
+  }
+  function stockedSource(sources,predicate) {
+    let entry=null;
+    return ()=>{
+      while (true) {
+        const item=entry?.endpoint?.get();
+        if (item&&!item.entityUid&&!item.instanceUid&&predicate(CONTENT.canonicalKey(item.k))) return {item,source:entry};
+        const next=sources.next();
+        if (next.done) return null;
+        entry=next.value;
+      }
+    };
+  }
+  function* careSources(S,kind) {
+    for (const [box,slots] of ENTITIES.storage(S).entries()) {
+      for (const [index,item] of slots.entries()) {
+        if (!item||item.entityUid||!careInput(kind,CONTENT.canonicalKey(item.k))) continue;
+        const ref=box?{type:'chest',box:box-1,index}:{type:'bag',index};
+        yield {endpoint:ITEM_TRANSFER.endpoint(S,ref),n:1,warehouse:box>0};
+      }
+    }
+  }
+  function carePlots(S,kind,positions=FARM_FIELDS.cells.keys(),sources=careSources(S,kind),single=false) {
+    const farm=ensure(S),watering=kind==='water';
+    const title=watering?'浇水':'施肥';
+    const wateringCan=watering&&PLAYER_TOOLS.equipped(S,['wateringCan']);
+    const take=stockedSource(sources,key=>careInput(kind,key));
+    let treated=0,problem,inventoryChanged=false,warehouseChanged=false;
+    for (const pos of positions) {
+      if (!validPosition(pos)) continue;
+      const issue=careIssue(farm.plots[pos],kind);
+      if (issue&&single) return {ok:false,code:issue};
+      if (issue) continue;
+      const supply=wateringCan?null:take();
+      if (!wateringCan&&!supply) {
+        problem={ok:false,code:'INPUT',text:watering?'水不够':'肥料不足'};
+        break;
+      }
+      const result=wateringCan?water(S,pos):tend(S,pos,kind,{input:CONTENT.canonicalKey(supply.item.k),source:supply.source});
+      if (!result.ok) {
+        problem=result.code==='OUTPUT'?{...result,text:'放不下空容器'}:result;
+        break;
+      }
+      if (supply) {
+        inventoryChanged=true;
+        warehouseChanged ||= watering||!!supply.source.warehouse;
+      }
+      treated++;
+    }
+    if (!treated) return problem||{ok:false,code:'PLOT',text:'没有需要'+title+'的地块'};
+    const text=single?'已'+title:'已'+title+' '+treated+' 块'+(problem?.text?'，'+problem.text:'');
+    return {ok:true,text,treated,inventoryChanged,warehouseChanged};
+  }
+  function rackPlots(S,fieldId,positions,sources) {
+    const farm=ensure(S);
+    if (farm.id!==fieldId) return {ok:false,code:'PLOT'};
+    const targets=Array.from(new Set(positions)).filter(pos=>validPosition(pos)&&canAddRack(farm.plots[pos]));
+    if (!targets.length) return {ok:false,code:'RACK',text:'没有可放置作物架的地块'};
+    const take=stockedSource(sources,key=>key===rack);
+    let placed=0,problem=null,warehouseChanged=false;
+    while (placed<targets.length) {
+      const supply=take();
+      if (!supply) {problem={ok:false,code:'INPUT',text:'作物架不足'};break;}
+      const n=Math.min(targets.length-placed,ITEM_TRANSFER.count(supply.item));
+      const paid=COMMANDS.exchange(S,[{k:rack,n}],[],{source:{...supply.source,n}});
+      if (!paid.ok) {problem=paid;break;}
+      const end=placed+n;
+      while (placed<end) {
+        const pos=targets[placed++];
+        setRackCount(farm,pos,(farm.plots[pos]?.rack||0)+1);
+      }
+      warehouseChanged ||= !!supply.source.warehouse;
+    }
+    if (!placed) return problem;
+    changed(farm);
+    return {ok:true,placed,inventoryChanged:true,warehouseChanged,
+      text:'已放置 '+placed+' 个作物架'+(problem?.code==='INPUT'?'，作物架不足':'')};
+  }
+  function plantPlots(S,fieldId,positions,key,sources) {
+    if (ensure(S).id!==fieldId||!CROP_SEEDS.fromItem(key)) return {ok:false,code:'PLANT_ITEM'};
+    const take=stockedSource(sources,candidate=>candidate===CONTENT.canonicalKey(key));
+    let planted=0,issue=null,warehouseChanged=false;
+    for (const pos of new Set(positions)) {
+      if (!validPosition(pos)) continue;
+      const supply=take();
+      if (!supply) {issue={ok:false,code:'INPUT',text:'种子不足'};break;}
+      const result=plant(S,pos,supply.item.k,supply.source);
+      if (!result.ok) {issue=result;continue;}
+      planted++;
+      warehouseChanged ||= !!supply.source.warehouse;
+    }
+    if (!planted) return issue||{ok:false,code:'PLOT'};
+    return {ok:true,planted,inventoryChanged:true,warehouseChanged,
+      text:'已种植 '+planted+' 块'+(issue?.code==='INPUT'?'，种子不足':'')};
   }
   function analyze(S,pos) {
     const p=plotAt(S,pos);
@@ -182,15 +315,14 @@
     const rng=randomFrom(farm),children=[];
     let updated=false;
     farm.plots.forEach(function (p,i) {
-      if (p?.rack===2&&!p.seed&&!p.weeds) {
+      if (p?.rack===2&&!p.seed) {
         const child=growth.breed(farm,i,rng.roll);
         if (child) children.push({p,child});
-        else if (!fast&&p.soil&&!p.weedEx&&rng.roll(100)===0) {p.weeds=true;updated=true;}
       }
     });
     farm.plots.forEach(function (p) {
       if (!p?.rack) return;
-      if (p.seed&&!p.weeds) {
+      if (p.seed) {
         const crop=growth.crops[p.seed.species];
         if (growth.bottomFits(crop.bottom,p.bottom)&&growth.soilFits(p.seed,p.soil)&&growth.lightFits(crop,S)) {
           const points=Math.min(crop.duration,p.points+(fast?crop.duration:growth.rate(p.seed,p.water,p.fertilizer)));
@@ -200,7 +332,6 @@
       if (p.water===preparation.water.maximum||p.fertilizer===preparation.fertilizer.maximum) updated=true;
       if (p.water>0) p.water--;
       if (p.fertilizer>0) p.fertilizer--;
-      if (p.weedEx>0) p.weedEx--;
     });
     for (const {p,child} of children) {
       p.seed=child;
@@ -214,5 +345,6 @@
     const fast=GAME_TIME.oneTick(S);
     for(const farm of FARM_FIELDS.list(S)) tickField(S,farm,fast);
   }
-  root.FARMING={ensure,plotAt,revision,rack,limit,soilKeys,bottomKeys,place,plant,useItem,canHarvest,harvest,harvestTo,treat,tend,water,trim,analyze,tick,careInput,careIssue};
+  root.FARMING={ensure,plotAt,revision,rack,limit,soilKeys,bottomKeys,place,plant,useItem,canHarvest,harvest,harvestTo,
+    treat,tend,water,analyze,tick,careInput,careIssue,formatAt,formatPlots,carePlots,plantPlots,canAddRack,rackPlots};
 })(typeof window !== 'undefined' ? window : globalThis);

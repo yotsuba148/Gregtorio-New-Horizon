@@ -37,6 +37,7 @@
   }
 
   function bodyHtml(m, unit, animate) {
+    if (root.GT29_STRUCTURES?.profile(m)) return "";
     var spec=entry(m),body=spec&&spec.body;
     if(!body||!m.structure||!m.structure.formed)return '';
     var on=animate&&active(m),asset=body[on?'active':'idle'],animation=on&&body.animation;

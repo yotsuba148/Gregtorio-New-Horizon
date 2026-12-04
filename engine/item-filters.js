@@ -5,7 +5,7 @@
   var k='gregtech:gt.blockmachines@'+(9240+tier),item=C.item(k);
   if(!item||!GD.items[k]||!CONTENT_SCOPE.allowed(k))continue;
   var cat='item_filter_'+tier,slots={in:9,out:0,fluid:0},name=labels[tier]+'物品过滤器';keys.push(k);
-  GD.extraMachineDefinitions.push({key:k,cat:cat,cn:name,entityName:name,tag:DEFS.tagOf(tier),tier:tier,volt:DEFS.voltOf(tier),behavior:'item_filter',orderFamily:'物品过滤器',recipeMap:'none:item_filter',slots:slots,preserveItemSlots:true,storage:true,fluidInputTanks:[],fluidOutputTanks:[],energyCapacity:512+DEFS.voltOf(tier)*50,startEnergy:0,amperage:2,energyRelay:true,minimumOutputEnergy:512,autoItems:false,autoFluids:false,hideFluidOutput:true,hideIOToggles:true,runSwitch:false,controlCircuit:false,resetOnDismantle:true,windowWidth:430});
+  GD.extraMachineDefinitions.push({key:k,cat:cat,cn:name,entityName:name,tag:DEFS.tagOf(tier),tier:tier,volt:DEFS.voltOf(tier),behavior:'item_filter',orderFamily:'物品过滤器',recipeMap:'none:item_filter',slots:slots,preserveItemSlots:true,storage:true,fluidInputTanks:[],fluidOutputTanks:[],energyCapacity:512+DEFS.voltOf(tier)*50,startEnergy:0,amperage:2,energyRelay:true,energyOutputToggle:true,minimumOutputEnergy:512,autoItems:false,autoFluids:false,hideFluidOutput:true,hideIOToggles:true,runSwitch:false,controlCircuit:false,resetOnDismantle:true,windowWidth:430});
   GD.machines.cats.push({id:cat,cn:name,slots:slots,tiers:[{t:tier,k:k,name:name,tag:DEFS.tagOf(tier)}]});
  }DEFS.rebuild();
  function supported(m){return!!m&&keys.includes(C.canonicalKey(m.k));}

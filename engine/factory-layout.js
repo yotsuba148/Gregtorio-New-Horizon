@@ -13,6 +13,11 @@
   if(value.schema!==schema||!Array.isArray(value.rows)||!value.rows.length||!value.rows[0]||value.rows.some(function(r){return typeof r!=='string'||r.length!==value.rows[0].length||!/^[01]+$/.test(r);}))throw Error('设备占地记录无效');
   return value.rows;
  }
+ function savedCells(m){
+  var rows=stored(m.placementShape);if(!rows)return null;
+  var cells=[];for(var y=0;y<rows.length;y++)for(var x=0;x<rows[y].length;x++)if(rows[y][x]==='1')cells.push({x:m.x+x,y:m.y+y});
+  return cells;
+ }
  function expanded(m,current){
   var before=stored(m.placementShape);if(!before)return false;
   return current.rows.some(function(row,y){for(var x=0;x<row.length;x++)if(row[x]==='1'&&(!before[y]||before[y][x]!=='1'))return true;return false;});
@@ -74,5 +79,5 @@
   f.layoutRevision=schema;
   return result;
  }
- root.FACTORY_LAYOUT={footprint:footprint,snapshot:snapshot,plan:plan,migrateWorkshop:migrateWorkshop,restore:restore};
+ root.FACTORY_LAYOUT={footprint:footprint,savedCells:savedCells,snapshot:snapshot,plan:plan,migrateWorkshop:migrateWorkshop,restore:restore};
 })(typeof window!=='undefined'?window:globalThis);

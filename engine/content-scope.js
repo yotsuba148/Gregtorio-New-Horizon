@@ -25,6 +25,7 @@
   if(!why&&TASK_CURRENCY_DATA.legacyKeys.has(k))why='任务货币';
   if(!why&&fertilizer.retiredItems.has(k))why='已移除的旧肥料';
   if(!why&&retiredFarmTools.has(k))why='已移除的农用工具';
+  if(!why&&GD.retiredStandaloneTools.has(k))why='已移除的工具';
   if(!why&&root.DRAWER_CONTENT&&!DRAWER_CONTENT.allowed(k))why='已移除的抽屉变种及附件';
   if(!why&&TOOL_DURABILITY_RETIREMENT.items.has(k))why='已移除的工具耐久材料';
   if(!why&&TOOL_CLEANUP.retired.has(k))why='已移除的工具或工具零件';

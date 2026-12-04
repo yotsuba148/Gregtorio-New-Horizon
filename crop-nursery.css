@@ -1,4 +1,4 @@
-#page-agri { container-type: size; }
+#page-agri { container: agripage / size; }
 #gregtorio-nursery {
   color-scheme: dark;
   color: var(--fg);
@@ -57,6 +57,10 @@
 }
 #gregtorio-nursery .gn-plot[data-parent="true"] {
   border-color: color-mix(in srgb, var(--ok) 60%, var(--btn-bd));
+}
+#gregtorio-nursery .gn-plot.gn-swept {
+  border-color: var(--hi);
+  background: color-mix(in srgb, var(--hi) 22%, var(--btn-bg));
 }
 #gregtorio-nursery .gn-plot:hover,
 #gregtorio-nursery .gn-action:enabled:hover { border-color: var(--hi); }
@@ -126,10 +130,12 @@
   font-weight: 600;
   line-height: 1.15;
 }
-#gregtorio-nursery .gn-detail {
+#gregtorio-nursery .gn-side {
   grid-column: var(--detail-column) / span var(--detail-columns);
   grid-row: 1 / span var(--detail-rows);
   min-width: 0;
+}
+#gregtorio-nursery .gn-detail {
   padding: 8px;
   background: var(--panel);
   border: 1px solid var(--line);
@@ -160,12 +166,47 @@
 }
 #gregtorio-nursery .gn-controls {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 4px;
   margin-top: 6px;
 }
+#gregtorio-nursery .gn-controls > button { grid-column: span 2; }
+#gregtorio-nursery .gn-controls > button:nth-child(-n+2) { grid-column: span 3; }
 #gregtorio-nursery .gn-action { white-space: nowrap; }
 #gregtorio-nursery .gn-action:disabled { opacity: .5; }
+#gregtorio-nursery .gn-field-tools {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: 6px;
+  gap: 4px;
+}
+#gregtorio-nursery [data-format-brush][aria-pressed="true"] {
+  border-color: var(--hi);
+  background: color-mix(in srgb, var(--hi) 16%, var(--btn-bg));
+}
+#gregtorio-nursery .gn-brush-info {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  height: 26px;
+  padding: 0 4px;
+  white-space: nowrap;
+  font-size: var(--ui-font-support);
+}
+#gregtorio-nursery .gn-sample-slot {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 22px;
+  width: 22px;
+  flex: 0 0 22px;
+  border: 1px solid var(--btn-bd);
+  border-radius: 4px;
+  background: var(--btn-bg);
+}
+#gregtorio-nursery .gn-sample-slot b { position: absolute; bottom: 0; right: 0; line-height: 1; }
 #gregtorio-nursery .gn-traits {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -189,13 +230,13 @@
   font-variant-numeric: tabular-nums;
   font-weight: 600;
 }
-@container agripage (max-width: 755px) or (max-height: 490px) {
+@container agripage (max-width: 795px) or (max-height: 615px) {
   #gregtorio-nursery .gn-layout {
     --row-offset: 1;
     --tile-size: max(0px,calc((100cqw - 92px) / var(--field-columns)));
     grid-template-rows: auto repeat(var(--field-rows),var(--tile-size));
   }
-  #gregtorio-nursery .gn-detail {
+  #gregtorio-nursery .gn-side {
     grid-column: 1 / -1;
     grid-row: 1;
     width: min(100%,280px);

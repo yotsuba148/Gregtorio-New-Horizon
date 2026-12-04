@@ -23,7 +23,9 @@
  });
  Object.keys(G.fluids).forEach(function(k){G.fluids[k]=String(G.fluids[k]).replace(/§[0-9a-fk-or]/gi,'');});
  function icon(k){
-  k=C.canonicalKey(G.itemIconAliases?.[k]||k);var index=C.itemIndices[k],sprite=index==null?-1:indices[index],exact=sprite!==-1&&index!=null;
+  k=C.canonicalKey(G.itemIconAliases?.[k]||k);
+  var front=G.frontItemIcons?.[k];if(front)return{url:front,standalone:true,exact:true};
+  var index=C.itemIndices[k],sprite=index==null?-1:indices[index],exact=sprite!==-1&&index!=null;
   if(sprite===-2)return{url:'modicons/presentation/unresolved.svg',standalone:true,exact:true,unresolved:true};
   if(!(sprite>=0)){var base=C.baseKey(k);index=C.itemIndices[base];sprite=index==null?-1:indices[index];}
   if(!(sprite>=0))return null;

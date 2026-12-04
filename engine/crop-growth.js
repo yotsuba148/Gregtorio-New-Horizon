@@ -1,16 +1,32 @@
 (function (root) {
   'use strict';
-  const {crops,soils,mutations,pools} = GD.cropsNH;
+  const {mutations,pools} = GD.cropsNH;
+  const dyeBases = {
+    'ExtraUtilities:color_stonebrick': 'minecraft:cobblestone@0',
+    'ExtraUtilities:color_brick': 'minecraft:brick_block@0',
+    'ExtraUtilities:color_stone': 'minecraft:stone@0',
+    'ExtraUtilities:colorStoneBrick': 'minecraft:stonebrick@0',
+    'ExtraUtilities:color_lightgem': 'minecraft:glowstone@0',
+    'ExtraUtilities:color_hellsand': 'minecraft:soul_sand@0',
+    'minecraft:stained_hardened_clay': 'minecraft:hardened_clay@0'
+  };
+  function substrate(key) {
+    return typeof key==='string' && Object.hasOwn(dyeBases, key.split('@')[0]) ? dyeBases[key.split('@')[0]] : key;
+  }
+  const options = keys=>[...new Set(keys.map(substrate))];
+  const soils = Object.fromEntries(Object.entries(GD.cropsNH.soils).map(([category,keys])=>[category,options(keys)]));
+  const crops = Object.fromEntries(Object.entries(GD.cropsNH.crops).map(([id,crop])=>
+    [id,crop.bottom?.length?{...crop,bottom:crop.bottom.map(options)}:crop]));
   const traitNames = ['growth','gain','resistance'];
   const variations = {
     spreading:[[-1,0,0],[0],[0,0,0,1,2,3,4]],
     breeding:[[-1,-1,0,1,1],[-2,-1,0,1,2],[0,0,0,1,2,3,4]]
   };
   function soilFits(seed, key) {
-    return !!crops[seed?.species] && (soils[crops[seed.species].soil]||[]).includes(key);
+    return !!crops[seed?.species] && (soils[crops[seed.species].soil]||[]).includes(substrate(key));
   }
   function bottomFits(requirements,key) {
-    return !(requirements?.length)||requirements.every(group=>group.includes(key));
+    return !(requirements?.length)||requirements.every(group=>group.includes(substrate(key)));
   }
   function lightFits(crop,S) {
     const day=ENVIRONMENT.daySeconds;
@@ -31,7 +47,7 @@
   }
   function parents(farm,pos) {
     return (FARM_FIELDS.neighbors[pos]||[]).map(index=>({plot:farm.plots[index],index}))
-      .filter(entry=>entry.plot?.seed&&!entry.plot.weeds&&progress(entry.plot)>=(crops[entry.plot.seed.species].crossing??0.8));
+      .filter(entry=>entry.plot?.seed&&progress(entry.plot)>=(crops[entry.plot.seed.species].crossing??0.8));
   }
   const mutationsByParent=new Map();
   const poolsByParent=new Map();
@@ -97,5 +113,5 @@
     const crop=crops[seed.species];
     return (crop.dropChance||0.95**crop.tier)*1.03**seed.gain;
   }
-  root.CROP_GROWTH = {crops,soils,mutations,soilFits,bottomFits,lightFits,parents,progress,nutrients,rate,breed,choices,offspring,harvest,harvestRounds};
+  root.CROP_GROWTH = {substrate,crops,soils,mutations,soilFits,bottomFits,lightFits,parents,progress,nutrients,rate,breed,choices,offspring,harvest,harvestRounds};
 })(typeof window !== 'undefined' ? window : globalThis);

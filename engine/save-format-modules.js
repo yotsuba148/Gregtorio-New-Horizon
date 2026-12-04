@@ -13,6 +13,7 @@
  M.register('smeltery',{steps:[SMELTERY.migrate,SMELTERY.migrateInputSlots]});
  M.register('world',{steps:[WORLD_DISCOVERY.migrate,WORLD_WORK.migrate,WORLD_SITES.retireLiquidSites,WORLD_DISCOVERY.retireVillageDiscovery,WORLD_WORK.retireRepeatWash],restore:WORLD_DISCOVERY.restore});
  M.register('coke-oven',{steps:[COKE_OVEN.migrate]});
+ M.register('gtnh-2.9-structures',{steps:[GT29_STRUCTURES.migrate]});
  M.register('multiblocks',{steps:[MULTIBLOCKS.migrate],restore:MULTIBLOCKS.restore});
  M.register('rc-advanced-coke',{steps:[RC_MACHINES.migrateAdvancedFuelSlot]});
  M.register('rc-boiler',{steps:[RC_MACHINES.migrateBoilerFuelWait]});

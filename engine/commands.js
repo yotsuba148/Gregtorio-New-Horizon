@@ -72,7 +72,8 @@
   var def=GD.logisticsDefinitions[pipeKey];if(!def||def.kind!==kind)return{ok:false,code:'DEFINITION'};
   var f=FACTORY_STATE.ensure(S),xy=String(cell).split(',').map(Number);if(xy.length!==2)return{ok:false,code:'BOUNDS'};var space=GRID_SPACE.check(S,{x:xy[0],y:xy[1]},{kind:kind});if(!space.ok)return space;
   var result;
-  if(opt&&Number.isInteger(opt.bagIndex)){var boxes=copyStorage(S),item=boxes[0][opt.bagIndex];if(!item||item.entityUid||CONTENT.canonicalKey(item.k)!==pipeKey||!(item.n>0))return{ok:false,code:'INPUT'};if(--item.n===0)boxes[0][opt.bagIndex]=null;commit(S,boxes);result={ok:true};}
+  if(opt?.placementSlot){opt.placementSlot.consume();result={ok:true};}
+  else if(opt&&Number.isInteger(opt.bagIndex)){var boxes=copyStorage(S),item=boxes[0][opt.bagIndex];if(!item||item.entityUid||CONTENT.canonicalKey(item.k)!==pipeKey||!(item.n>0))return{ok:false,code:'INPUT'};if(--item.n===0)boxes[0][opt.bagIndex]=null;commit(S,boxes);result={ok:true};}
   else result=exchange(S,[{k:pipeKey,n:1}],[]);if(!result.ok)return result;
   if(root.PIPE_CONNECTIONS)PIPE_CONNECTIONS.prepare(S,cell);
   f[kind][cell]={pipeKey:pipeKey,connections:0};if(root.PIPE_CONNECTIONS)PIPE_CONNECTIONS.placed(S,cell,kind);return{ok:true,placed:true};
@@ -206,13 +207,17 @@
   for(var group of groups)for(var item of group.items){
    if(!item)continue;var n=item.n==null?1:item.n;if(!Number.isSafeInteger(n)||n<=0)return{ok:false,code:'QUANTITY'};
    var receipt=group.ground?{k:item.k,n:n,toBag:0,toWarehouse:0,discarded:n}:placeReward(boxes,item);
+   if(!group.ground&&receipt.discarded&&opt.warehouse){
+    var stored=opt.warehouse.deposit(Object.assign({},item,{n:receipt.discarded}));
+    receipt.toWarehouse+=stored;receipt.discarded-=stored;
+   }
    if((group.ground||group.drops)&&receipt.discarded){spill.push(Object.assign({},item,{n:receipt.discarded}));receipt.toDrops=receipt.discarded;receipt.discarded=0;}
    produced.push(receipt);sources.push(item);
   }
   if(spill.length&&!DROPPED_ITEMS.valid(spill))return{ok:false,code:'QUANTITY'};
   if(opt.valid&&!opt.valid())return{ok:false,code:'SOURCE_CHANGED'};
   if(opt.commit!==false){
-   if(spill.length)DROPPED_ITEMS.ensure(S);commit(S,boxes);if(spill.length)DROPPED_ITEMS.add(S,spill);
+   if(spill.length)DROPPED_ITEMS.ensure(S);commit(S,boxes);if(opt.warehouse)opt.warehouse.commit();if(spill.length)DROPPED_ITEMS.add(S,spill);
    if(opt.release)opt.release();produced.forEach(function(p,i){if(p.discarded)forgetDiscarded(S,sources[i]);});report(S,produced);
   }
   return{ok:true,produced:produced,consumed:[],moved:produced.reduce(function(n,p){return n+p.toBag+p.toWarehouse;},0),toDrops:produced.reduce(function(n,p){return n+(p.toDrops||0);},0),discarded:produced.reduce(function(n,p){return n+p.discarded;},0),toBag:produced.reduce(function(n,p){return n+p.toBag;},0),toWarehouse:produced.reduce(function(n,p){return n+p.toWarehouse;},0)};

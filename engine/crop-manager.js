@@ -1,19 +1,19 @@
 (function () {
   'use strict';
   const {managerIds,fertilizerItems,feedFluids}=GD.cropsNH.equipment;
-  const opts=[['harvest','收获'],['water','浇水'],['fertilizer','施肥'],['weedEx','除草']];
+  const opts=[['harvest','收获'],['water','浇水'],['fertilizer','施肥']];
+  const careFluids=[feedFluids.water,feedFluids.fertilizer];
   function local(S,m) {
     const board=(S.fx.blueprints||[]).find(board=>board.id===m.location?.blueprintId);
     return (board?.dimension||board?.dim||m.location?.dim||'overworld')==='overworld';
   }
-  function applyFluid(m,p,field,cap,step) {
+  function applyFluid(m,p,field,cap) {
     for (let i=0;i<m.tanksIn.length;i++) {
       const tank=m.tanksIn[i], potency=tank&&feedFluids[field][tank.f];
       if (!potency) continue;
-      const amount=Math.min(tank.mb,Math.ceil((step||cap-(p[field]||0))/potency));
-      if (field==='weedEx'&&amount*potency<step) continue;
+      const amount=Math.min(tank.mb,Math.ceil((cap-(p[field]||0))/potency));
       m.tanksIn[i]=amount<tank.mb?{f:tank.f,mb:tank.mb-amount}:null;
-      return field==='weedEx'?Math.min(cap,(p[field]||0)+75):Math.min(cap,(p[field]||0)+potency*amount);
+      return Math.min(cap,(p[field]||0)+potency*amount);
     }
     return 0;
   }
@@ -38,9 +38,9 @@
     for (let i=0;i<farm.plots.length;i++) {
       const p=farm.plots[i];
       if (!p?.rack) continue;
-      for (const [field,cap,threshold,step] of [['water',200,180,0],['fertilizer',200,180,0],['weedEx',150,75,10]]) {
+      for (const [field,cap,threshold] of [['water',200,180],['fertilizer',200,180]]) {
         if (flags[field]===false||m.eu<secondary||(p[field]||0)>threshold) continue;
-        const value=field==='fertilizer'?fertilize(m,p):applyFluid(m,p,field,cap,step);
+        const value=field==='fertilizer'?fertilize(m,p):applyFluid(m,p,field,cap);
         if (value) {
           FARMING.treat(farm,p,field,value);
           m.eu-=secondary;
@@ -63,7 +63,7 @@
   ENGINE.registerBehavior('crop_manager',{
     waitsForInput:true,personalStorage:true,
     acceptsItem:(m,k)=>Object.hasOwn(fertilizerItems,k),
-    acceptsFluid:(m,f)=>Object.values(feedFluids).some(fluids=>Object.hasOwn(fluids,f)),
+    acceptsFluid:(m,f)=>careFluids.some(fluids=>Object.hasOwn(fluids,f)),
     tick
   });
   for (const [tier,key] of managerIds) {

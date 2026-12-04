@@ -89,9 +89,20 @@
       ? countCells(machine, definition) : 0
   });
   TRANSPORT_PORTS.register({ resolve: transport });
-  root.ITEM_DESCRIPTIONS?.register(id, function (stack) {
-    const rule = MACHINE_STORAGE.battery(stack);
-    if (!rule || !accepts(stack.k, rule)) return '';
-    return MACHINE_STORAGE.charge(stack).toLocaleString() + ' / ' + BigInt(rule.capacity).toLocaleString() + ' EU';
-  });
+  function itemText(key, stack) {
+    const rule = MACHINE_STORAGE.battery({k:key});
+    if (!rule || !accepts(key, rule)) return '';
+    const capacity = formatEU(BigInt(rule.capacity));
+    const charge = stack ? formatEU(MACHINE_STORAGE.charge(stack)) + ' / ' + capacity : capacity;
+    return charge + ' EU\n' + formatEU(rule.transfer) + ' EU/t';
+  }
+
+  function ampText(key, machine) {
+    const definition = DEFS.of(key);
+    if (definition?.behavior !== id) return '';
+    return (machine ? countCells(machine, definition) : definition.slots.in) + 'A';
+  }
+
+  function formatEU(value) { return String(value).replace(/\B(?=(?:\d{3})+(?!\d))/g, ','); }
+  root.BATTERY_BUFFERS = {itemText,ampText};
 })(typeof window !== 'undefined' ? window : globalThis);

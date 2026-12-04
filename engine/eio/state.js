@@ -18,7 +18,7 @@
  function get(S,id,kind,cell){var b=board(S,id);return b&&b[kind]&&b[kind][cell]||null;}
  function contents(p){var out=[{k:p.pipeKey,n:1}];p.faces.forEach(function(f){f.filters.concat(f.upgrades).forEach(function(s){if(s)out.push(GTTransactions.clone(s));});});return out;}
  function place(S,kind,cell,k,source){var spec=EIO_CONTENT.spec(k);if(!spec||spec.kind!==kind)return{ok:false,code:'DEFINITION'};var xy=cell.split(',').map(Number),space=GRID_SPACE.check(S,{x:xy[0],y:xy[1]},{kind:kind});if(!space.ok)return space;
-  var r;if(source&&Number.isInteger(source.bagIndex)){var s=S.inv[source.bagIndex];if(!s||s.entityUid||CONTENT.canonicalKey(s.k)!==k||!(s.n>0))return{ok:false,code:'INPUT'};if(--s.n===0)S.inv[source.bagIndex]=null;r={ok:true};}else r=COMMANDS.exchange(S,[{k:k,n:1}],[]);if(!r.ok)return r;
+  var r;if(source?.placementSlot){source.placementSlot.consume();r={ok:true};}else if(source&&Number.isInteger(source.bagIndex)){var s=S.inv[source.bagIndex];if(!s||s.entityUid||CONTENT.canonicalKey(s.k)!==k||!(s.n>0))return{ok:false,code:'INPUT'};if(--s.n===0)S.inv[source.bagIndex]=null;r={ok:true};}else r=COMMANDS.exchange(S,[{k:k,n:1}],[]);if(!r.ok)return r;
    var b=board(S);b[kind][cell]=node(k);ensureNode(b[kind][cell],kind);EIO_TOPOLOGY.edited(b,kind,cell);return{ok:true,placed:true};
  }
   function remove(S,kind,cell){var b=board(S),p=b[kind][cell];if(!p)return{ok:false,code:'EMPTY'};var items=contents(p);return COMMANDS.returnGroups(S,[{items:[items[0]],drops:true},{items:items.slice(1),ground:true}],{release:function(){delete b[kind][cell];EIO_TOPOLOGY.edited(b,kind,cell);}});}

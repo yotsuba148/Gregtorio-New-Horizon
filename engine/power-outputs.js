@@ -19,7 +19,7 @@
 
   function of(m, d, state) {
     if (!m || !d) return [];
-    if (d.energyRelay && !m.emitEnergy) return [];
+    if (d.energyOutputToggle && !m.emitEnergy) return [];
     if (d.transformer) return transformerOutputs(m, d);
     if (Array.isArray(d.outputs) && d.outputs.length) return d.outputs;
     if (m.outFace === -1) return [];

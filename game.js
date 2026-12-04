@@ -3652,7 +3652,11 @@ boot();
       var slotNode=window.ITEM_DRAG&&el.closest(ITEM_DRAG.selector),slotRef=slotNode&&ITEM_DRAG.ref(slotNode),slotEndpoint=slotRef&&ITEM_TRANSFER.endpoint(S,slotRef);
       var stack=slotEndpoint?.get?.(),container=FLUID_CONTAINER_ITEMS.inspect(S,stack);
       if(container&&!container.cell)s=nameOf(stack.k)+'\n'+FLUID_PRESENTATION.storageText(container.fluid,container.amount,container.capacity);
-      var stackDescription=ITEM_DESCRIPTIONS.stack(stack);if(stackDescription)extra+=(extra?'\n':'')+stackDescription;
+      var batteryKey=stack?.k||key;
+      var battery=batteryKey&&!el.hasAttribute('data-battery-tip')&&BATTERY_BUFFERS.itemText(batteryKey,stack);
+      var boxAmps=el===machineCard&&machine?BATTERY_BUFFERS.ampText(machine.k,machine):key&&BATTERY_BUFFERS.ampText(key);
+      var stackDescription=ITEM_DESCRIPTIONS.stack(stack);
+      extra=[extra,battery,boxAmps,stackDescription].filter(Boolean).join('\n');
       if(machine&&machine.note){if(s.endsWith('\n'+machine.note))s=s.slice(0,-machine.note.length-1);extra+=(extra?'\n':'')+machine.note;}
     }
     b.innerHTML='<span class="tip-content"><span>'+esc(s).replace(/\n/g,'<br>')+'</span>'+(extra?'<small>'+esc(extra).replace(/\n/g,'<br>')+'</small>':'')+'</span>';
