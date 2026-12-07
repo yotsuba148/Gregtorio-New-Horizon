@@ -21,22 +21,28 @@
   function snapshot(){return{storages:storages.map(TX.clone),tools:TX.clone(tools),steps:steps.slice(),missing:missing.slice()};}
   function restore(s){storages=s.storages;tools=s.tools;steps=s.steps;missing=s.missing;}
   function have(k){return total(storages,k);}
-  function matched(alt){
-   for(var a=0;a<storages.length;a++)for(var i=0;i<storages[a].length;i++){var s=storages[a][i];if(s&&s.k&&root.CONTENT.matches(alt,s.k)&&(s.n==null?1:s.n)>0)return canonical(s.k);}
+  function stockMatch(alt,reserved){
+   for(var a=0;a<storages.length;a++)for(var i=0;i<storages[a].length;i++){
+    var s=storages[a][i];if(!s||!s.k||!root.CONTENT.matches(alt,s.k)||(s.n==null?1:s.n)<=0)continue;
+    var k=canonical(s.k);if(have(k)>(reserved.get(k)||0))return k;
+   }
    return null;
   }
-  function choose(slot,chain){
-   for(var i=0;i<slot.length;i++){var hit=matched(slot[i]);if(hit)return hit;}
-   for(var j=0;j<slot.length;j++){var k=slot[j];if(index.has(canonical(k))&&ensure(k,1,chain))return k;}
+  function choose(slot,reserved){
+   for(var i=0;i<slot.length;i++){
+    var hit=stockMatch(slot[i],reserved);
+    if(hit){reserved.set(hit,(reserved.get(hit)||0)+1);return hit;}
+   }
+   for(var j=0;j<slot.length;j++){var k=canonical(slot[j]);if(index.has(k))return k;}
    return null;
   }
   function craft(recipe,chain){
    if(stepCount++>=MAX_STEPS||chain.length>=MAX_DEPTH)return false;
-   var i,slot,kind,needs=new Map(),slots=recipe.slots||[];
+   var i,slot,kind,needs=new Map(),reserved=new Map(),slots=recipe.slots||[];
    for(i=0;i<slots.length;i++){
     slot=slots[i];kind=processor.slotKind(slot);
     if(kind.tool||kind.retained||(recipe.flags&&recipe.flags.nonConsumedSlots||[]).indexOf(i)>=0)continue;
-    var alt=choose(slot,chain);
+    var alt=choose(slot,reserved);
     if(!alt)return false;
     var k=canonical(alt);needs.set(k,(needs.get(k)||0)+1);
    }

@@ -51,6 +51,16 @@
  }
  function storages(S){const st=station(S);if(!st)return[];return [st.ins||[]].concat(links(S,st).map(e=>e.arr));}
  function externalStorages(S){const st=station(S);return st?links(S,st).map(e=>e.arr):[];}
- function sync(S){(S&&S.fx&&S.fx.machines||[]).forEach(m=>{const view=superViews.get(m);if(view)view.sync();});}
+ function sync(S){
+  const st=station(S);if(!st)return;
+  const board=boardFor(S,st);if(!board)return;
+  DIR.forEach(([dx,dy])=>{
+   const m=(board.machines||[]).find(entry=>root.ENTITIES&&ENTITIES.isGrid(entry)&&entry.x===st.x+dx&&entry.y===st.y+dy);
+   if(!m)return;
+   const d=root.DEFS&&DEFS.of(m.k);
+   if(!d||!(d.behavior==='item_storage'||d.storage&&m.itemStore))return;
+   const view=superViews.get(m);if(view)view.sync();
+  });
+ }
  root.CRAFTING_STATION_LINKS={key:KEY,isStation,active,station,deployed,boardFor,links,storages,externalStorages,sync};
 })(typeof window!=='undefined'?window:globalThis);

@@ -648,8 +648,10 @@ function autoCraftBookmarks(){
   }
   return out;
 }
-function autoCraftBase(){
-  return {processor:CRAFTER,storages:craftingStorages(),tools:S.tools,bench:hasBench(),toolOnlyBoxes:[1]};
+function autoCraftBase(overflow){
+  const storages=craftingStorages();if(overflow)storages.push(overflow);
+  const outputBoxes=[0].concat(storages.map((_,i)=>i).slice(2));
+  return {processor:CRAFTER,storages,tools:S.tools,bench:hasBench(),toolOnlyBoxes:[1],outputBoxes,returnBoxes:outputBoxes};
 }
 function autoCraftCountText(n){const cap=window.CRAFTING_CHAIN?CRAFTING_CHAIN.MAX_COUNT:64;return n>=cap?cap+'+':String(n);}
 function materialAutoFor(key){
@@ -658,7 +660,7 @@ function materialAutoFor(key){
   if(stamp!==materialAutoStamp){materialAutoStamp=stamp;materialAutoCache.clear();}
   const id=CONTENT.canonicalKey(key);
   if(materialAutoCache.has(id))return materialAutoCache.get(id);
-  const n=CRAFTING_CHAIN.material(S,id,Object.assign({},autoCraftBase(),{bookmarks:bookmarks,max:CRAFTING_CHAIN.MAX_COUNT}));
+  const n=CRAFTING_CHAIN.material(S,id,Object.assign({},autoCraftBase([]),{bookmarks:bookmarks,max:CRAFTING_CHAIN.MAX_COUNT}));
   materialAutoCache.set(id,n);return n;
 }
 function autoCraftInfo(r){
@@ -666,23 +668,28 @@ function autoCraftInfo(r){
   const stock=craftInventorySnapshot(),bookmarks=autoCraftBookmarks(),stamp=stock.epoch+':'+(hasBench()?1:0)+':'+bookmarks.map(x=>x.id).join(',');
   if(stamp!==autoCraftStamp){autoCraftStamp=stamp;autoCraftCache.clear();}
   if(autoCraftCache.has(r.id))return autoCraftCache.get(r.id);
-  const base=autoCraftBase();
+  const base=autoCraftBase([]);
   const current=CRAFTING_CHAIN.estimate(S,r,Object.assign({},base,{bookmarks:[],max:CRAFTING_CHAIN.MAX_COUNT}));
   const auto=bookmarks.length?CRAFTING_CHAIN.estimate(S,r,Object.assign({},base,{bookmarks:bookmarks,max:CRAFTING_CHAIN.MAX_COUNT})):current;
   const info={current:current,auto:auto};autoCraftCache.set(r.id,info);return info;
 }
 function autoCraftRecipe(r){
   if(!r||!window.CRAFTING_CHAIN||!MANUAL_WORKBENCH.acceptsRecipe(r))return;
-  const base=autoCraftBase();
+  const overflow=[],base=autoCraftBase(overflow);
   const plan=CRAFTING_CHAIN.plan(S,r,Object.assign({},base,{bookmarks:autoCraftBookmarks()}));
   if(!plan.ok){toastAt(null,'收藏配方不足以补齐原料');return;}
   const result=CRAFTING_CHAIN.execute(S,plan,Object.assign({},base,{afterCommit:()=>{if(window.CRAFTING_STATION_LINKS)CRAFTING_STATION_LINKS.sync(S);}}));
+  const drops=overflow.filter(Boolean),dropCount=drops.reduce((n,s)=>n+(s.n==null?1:s.n),0);
+  if(drops.length){DROPPED_ITEMS.ensure(S);DROPPED_ITEMS.add(S,drops);}
   if(result.made){
     QUESTS.observe(S);markInv();markDynamic();markQuests();save();
     if(S.ui.page==='craft'){renderList(true);renderDetail();}
     renderDyn();
-    toastAt(null,result.ok?'自动合成完成，共 '+result.made+' 步':'已合成 '+result.made+' 步，后续材料或空间不足');
-  }else toastAt(null,result.code==='OUTPUT'?'产物或中间产物放不下':'自动合成失败');
+    toastAt(null,(result.ok?'自动合成完成，共 '+result.made+' 步':'已合成 '+result.made+' 步，后续材料或空间不足')+(dropCount?'，溢出 '+dropCount+' 件已转为掉落物':''));
+  }else{
+    if(drops.length){markInv();renderDyn();}
+    toastAt(null,(result.code==='OUTPUT'?'产物或中间产物放不下':'自动合成失败')+(dropCount?'，溢出 '+dropCount+' 件已转为掉落物':''));
+  }
 }
 
 /** 往物品栏塞一件工具（占一格）。塞不下返回 false。 */
