@@ -53,7 +53,7 @@
    var ok=true;
    needs.forEach(function(n,k){if(!ensure(k,n,chain))ok=false;});
    if(!ok)return false;
-   var planned=processor.plan(recipe,storages,tools,{state:S,bench:!!options.bench,toolOnlyBoxes:options.toolOnlyBoxes||[1],outputBoxes:outBoxes,returnBoxes:retBoxes,requireOutputSpace:true});
+   var planned=processor.plan(recipe,storages,tools,{state:S,bench:!!options.bench,toolOnlyBoxes:options.toolOnlyBoxes||[1],outputBoxes:outBoxes,returnBoxes:retBoxes,requireOutputSpace:options.requireOutputSpace!==false});
    if(!planned.ok)return false;
    processor.commit(planned,storages,tools);steps.push({recipe:recipe,id:recipe.id});return true;
   }
@@ -99,16 +99,17 @@
   return best;
  }
  function execute(S,plan,options){
-  options=options||{};var processor=options.processor,storages=options.storages||[],tools=options.tools||{},made=0,produced=[];
-  if(!processor||!plan||!plan.ok||!Array.isArray(plan.steps))return{ok:false,code:'PLAN',made:0,produced:[]};
+  options=options||{};var processor=options.processor,storages=options.storages||[],tools=options.tools||{},made=0,produced=[],drops=[];
+  if(!processor||!plan||!plan.ok||!Array.isArray(plan.steps))return{ok:false,code:'PLAN',made:0,produced:[],drops:[]};
   var outBoxes=options.outputBoxes||storages.map(function(_,i){return i;}),retBoxes=options.returnBoxes||outBoxes;
   for(var i=0;i<plan.steps.length;i++){
-   var planned=processor.plan(plan.steps[i].recipe,storages,tools,{state:S,bench:!!options.bench,toolOnlyBoxes:options.toolOnlyBoxes||[1],outputBoxes:outBoxes,returnBoxes:retBoxes,requireOutputSpace:true});
-   if(!planned.ok)return{ok:false,code:planned.code||'INPUT',made:made,produced:produced};
+   var planned=processor.plan(plan.steps[i].recipe,storages,tools,{state:S,bench:!!options.bench,toolOnlyBoxes:options.toolOnlyBoxes||[1],outputBoxes:outBoxes,returnBoxes:retBoxes,requireOutputSpace:options.requireOutputSpace!==false});
+   if(!planned.ok)return{ok:false,code:planned.code||'INPUT',made:made,produced:produced,drops:drops};
+   (planned.produced||[]).forEach(function(p){if(p.discarded)drops.push({k:p.k,n:p.discarded});});
    processor.commit(planned,storages,tools);produced=produced.concat(planned.produced||[]);made++;
    if(options.afterCommit)options.afterCommit(S);
   }
-  return{ok:true,made:made,produced:produced};
+  return{ok:true,made:made,produced:produced,drops:drops};
  }
  root.CRAFTING_CHAIN={plan:plan,estimate:estimate,material:material,execute:execute,MAX_COUNT:MAX_COUNT};
 })(typeof window!=='undefined'?window:globalThis);

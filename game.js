@@ -648,10 +648,11 @@ function autoCraftBookmarks(){
   }
   return out;
 }
-function autoCraftBase(overflow){
-  const storages=craftingStorages();if(overflow)storages.push(overflow);
-  const outputBoxes=[0].concat(storages.map((_,i)=>i).slice(2));
-  return {processor:CRAFTER,storages,tools:S.tools,bench:hasBench(),toolOnlyBoxes:[1],outputBoxes,returnBoxes:outputBoxes};
+function autoCraftBase(){
+  const storages=craftingStorages();
+  // 自动合成只写入背包和外部链接库存；合成站 9 格暂存/手摆九宫格都不接收产物。
+  const outputBoxes=[0].concat(storages.map((_,i)=>i).slice(3));
+  return {processor:CRAFTER,storages,tools:S.tools,bench:hasBench(),toolOnlyBoxes:[1],outputBoxes,returnBoxes:outputBoxes,requireOutputSpace:false};
 }
 function autoCraftCountText(n){const cap=window.CRAFTING_CHAIN?CRAFTING_CHAIN.MAX_COUNT:64;return n>=cap?cap+'+':String(n);}
 function materialAutoFor(key){
@@ -660,7 +661,7 @@ function materialAutoFor(key){
   if(stamp!==materialAutoStamp){materialAutoStamp=stamp;materialAutoCache.clear();}
   const id=CONTENT.canonicalKey(key);
   if(materialAutoCache.has(id))return materialAutoCache.get(id);
-  const n=CRAFTING_CHAIN.material(S,id,Object.assign({},autoCraftBase([]),{bookmarks:bookmarks,max:CRAFTING_CHAIN.MAX_COUNT}));
+  const n=CRAFTING_CHAIN.material(S,id,Object.assign({},autoCraftBase(),{bookmarks:bookmarks,max:CRAFTING_CHAIN.MAX_COUNT}));
   materialAutoCache.set(id,n);return n;
 }
 function autoCraftInfo(r){
@@ -668,18 +669,18 @@ function autoCraftInfo(r){
   const stock=craftInventorySnapshot(),bookmarks=autoCraftBookmarks(),stamp=stock.epoch+':'+(hasBench()?1:0)+':'+bookmarks.map(x=>x.id).join(',');
   if(stamp!==autoCraftStamp){autoCraftStamp=stamp;autoCraftCache.clear();}
   if(autoCraftCache.has(r.id))return autoCraftCache.get(r.id);
-  const base=autoCraftBase([]);
+  const base=autoCraftBase();
   const current=CRAFTING_CHAIN.estimate(S,r,Object.assign({},base,{bookmarks:[],max:CRAFTING_CHAIN.MAX_COUNT}));
   const auto=bookmarks.length?CRAFTING_CHAIN.estimate(S,r,Object.assign({},base,{bookmarks:bookmarks,max:CRAFTING_CHAIN.MAX_COUNT})):current;
   const info={current:current,auto:auto};autoCraftCache.set(r.id,info);return info;
 }
 function autoCraftRecipe(r){
   if(!r||!window.CRAFTING_CHAIN||!MANUAL_WORKBENCH.acceptsRecipe(r))return;
-  const overflow=[],base=autoCraftBase(overflow);
+  const base=autoCraftBase();
   const plan=CRAFTING_CHAIN.plan(S,r,Object.assign({},base,{bookmarks:autoCraftBookmarks()}));
   if(!plan.ok){toastAt(null,'收藏配方不足以补齐原料');return;}
   const result=CRAFTING_CHAIN.execute(S,plan,Object.assign({},base,{afterCommit:()=>{if(window.CRAFTING_STATION_LINKS)CRAFTING_STATION_LINKS.sync(S);}}));
-  const drops=overflow.filter(Boolean),dropCount=drops.reduce((n,s)=>n+(s.n==null?1:s.n),0);
+  const drops=result.drops||[],dropCount=drops.reduce((n,s)=>n+(s.n==null?1:s.n),0);
   if(drops.length){DROPPED_ITEMS.ensure(S);DROPPED_ITEMS.add(S,drops);}
   if(result.made){
     QUESTS.observe(S);markInv();markDynamic();markQuests();save();
